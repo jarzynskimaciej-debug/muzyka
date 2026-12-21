@@ -1,6 +1,6 @@
-import * as K from './crypto.js?v=1.0.0';
+import * as K from './crypto.js?v=1.0.1';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
