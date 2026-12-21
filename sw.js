@@ -1,8 +1,8 @@
 // Odtwarzacz działa bez internetu: ten plik trzyma kopię aplikacji.
 // Muzyki tu nie ma — utwory aplikacja zapisuje sama (zaszyfrowane pliki → pamięć urządzenia).
-const V = 'muzyka-1.0.1';
+const V = 'muzyka-1.0.2';
 const SHELL = [
-  './', 'index.html', 'app.js?v=1.0.1', 'crypto.js?v=1.0.1', 'style.css?v=1.0.1', 'manifest.webmanifest',
+  './', 'index.html', 'app.js?v=1.0.2', 'crypto.js?v=1.0.2', 'style.css?v=1.0.2', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/fbc.svg', 'icons/muzyka.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   'fonts/figtree-latin-400-normal.woff2', 'fonts/figtree-latin-ext-400-normal.woff2',
   'fonts/figtree-latin-500-normal.woff2', 'fonts/figtree-latin-ext-500-normal.woff2',
