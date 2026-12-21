@@ -1,0 +1,6 @@
+{
+  "name": "muzyka",
+  "private": true,
+  "type": "module",
+  "description": "Prywatny odtwarzacz muzyki (pliki zaszyfrowane). Narzędzia: tools/dodaj.mjs, tools/klucz.mjs"
+}

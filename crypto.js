@@ -1,0 +1,117 @@
+// Szyfrowanie biblioteki (ten sam kod działa w przeglądarce i w Node 20+).
+// Klucz prywatny P-256 jest zaszyfrowany hasłem (PBKDF2 → AES-GCM).
+// Każdy plik: "FBM1" | klucz efemeryczny (65 B) | IV (12 B) | AES-GCM(dane).
+
+const subtle = globalThis.crypto.subtle;
+const te = new TextEncoder();
+const td = new TextDecoder();
+const MAGIC = te.encode('FBM1');
+export const ITER = 600000;
+const EC = { name: 'ECDH', namedCurve: 'P-256' };
+
+export function toB64(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export const toB64u = (u8) => toB64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export function fromB64(s) {
+  s = String(s).replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/]/g, '');
+  while (s.length % 4) s += '=';
+  const bin = atob(s);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+export function concat(...parts) {
+  const n = parts.reduce((a, p) => a + p.length, 0);
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+export const hex = (u8) => Array.from(u8, (b) => b.toString(16).padStart(2, '0')).join('');
+export const rand = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
+export async function sha256(u8) { return new Uint8Array(await subtle.digest('SHA-256', u8)); }
+
+async function kek(password, salt, iter) {
+  const base = await subtle.importKey('raw', te.encode(String(password).normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  return subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+export async function fingerprint(pub) { return hex((await sha256(pub)).slice(0, 4)); }
+
+// Pierwsze ustawienie hasła: nowa para kluczy, klucz prywatny zaszyfrowany hasłem.
+export async function createKeys(password) {
+  const kp = await subtle.generateKey(EC, true, ['deriveBits']);
+  const jwk = await subtle.exportKey('jwk', kp.privateKey);
+  const d = fromB64(jwk.d);
+  const pub = new Uint8Array(await subtle.exportKey('raw', kp.publicKey));
+  const salt = rand(16), iv = rand(12);
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, await kek(password, salt, ITER), d));
+  const body = concat(salt, iv, ct, pub);
+  const code = 'MZK1.' + toB64u(concat(body, (await sha256(body)).slice(0, 4)));
+  return { d, pub, code, keyinfo: await keyinfoFrom(salt, iv, ct, pub) };
+}
+
+async function keyinfoFrom(salt, iv, ct, pub) {
+  return { v: 1, iter: ITER, salt: toB64(salt), iv: toB64(iv), ct: toB64(ct), pub: toB64(pub), fp: await fingerprint(pub) };
+}
+
+// Kod z ekranu „Ustaw hasło” → keyinfo.json (sprawdza sumę kontrolną).
+export async function keyinfoFromCode(code) {
+  const m = String(code).trim().match(/^MZK1\.([A-Za-z0-9_-]+)$/);
+  if (!m) throw new Error('To nie jest kod MZK1.');
+  const all = fromB64(m[1]);
+  if (all.length !== 16 + 12 + 48 + 65 + 4) throw new Error('Kod ma złą długość (' + all.length + ' B).');
+  const body = all.slice(0, -4);
+  if (hex(all.slice(-4)) !== hex((await sha256(body)).slice(0, 4))) throw new Error('Suma kontrolna kodu się nie zgadza.');
+  const salt = body.slice(0, 16), iv = body.slice(16, 28), ct = body.slice(28, 76), pub = body.slice(76);
+  await subtle.importKey('raw', pub, EC, true, []); // poprawny punkt krzywej?
+  return keyinfoFrom(salt, iv, ct, pub);
+}
+
+// Hasło → klucz prywatny (rzuca wyjątek przy złym haśle).
+export async function unlock(keyinfo, password) {
+  const d = new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: fromB64(keyinfo.iv) }, await kek(password, fromB64(keyinfo.salt), keyinfo.iter || ITER), fromB64(keyinfo.ct)));
+  return { d, pub: fromB64(keyinfo.pub) };
+}
+
+// Zmiana hasła: ten sam klucz, nowe opakowanie.
+export async function rewrap(d, pub, password) {
+  const salt = rand(16), iv = rand(12);
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, await kek(password, salt, ITER), d));
+  return keyinfoFrom(salt, iv, ct, pub);
+}
+
+export function importPrivate(d, pub) {
+  const jwk = { kty: 'EC', crv: 'P-256', d: toB64u(d), x: toB64u(pub.slice(1, 33)), y: toB64u(pub.slice(33, 65)), ext: false };
+  return subtle.importKey('jwk', jwk, EC, false, ['deriveBits']);
+}
+
+async function fileKey(shared, ephPub, recipPub) {
+  const h = await subtle.digest('SHA-256', concat(MAGIC, shared, ephPub, recipPub));
+  return subtle.importKey('raw', h, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+export async function seal(data, recipPub) {
+  const recip = await subtle.importKey('raw', recipPub, EC, true, []);
+  const eph = await subtle.generateKey(EC, true, ['deriveBits']);
+  const ephPub = new Uint8Array(await subtle.exportKey('raw', eph.publicKey));
+  const shared = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: recip }, eph.privateKey, 256));
+  const iv = rand(12);
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, await fileKey(shared, ephPub, recipPub), data));
+  return concat(MAGIC, ephPub, iv, ct);
+}
+
+export async function open(buf, privKey, myPub) {
+  const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  if (u.length < 97 || td.decode(u.slice(0, 4)) !== 'FBM1') throw new Error('Nieznany format pliku.');
+  const ephPub = u.slice(4, 69), iv = u.slice(69, 81);
+  const eph = await subtle.importKey('raw', ephPub, EC, false, []);
+  const shared = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: eph }, privKey, 256));
+  return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv }, await fileKey(shared, ephPub, myPub), u.subarray(81)));
+}
+
+export const sealJSON = (obj, pub) => seal(te.encode(JSON.stringify(obj)), pub);
+export const openJSON = async (buf, key, pub) => JSON.parse(td.decode(await open(buf, key, pub)));

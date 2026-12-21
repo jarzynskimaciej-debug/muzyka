@@ -1,0 +1,33 @@
+# Muzyka — prywatny odtwarzacz Macieja (muzyka.fbcontrol.pl)
+
+Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `sw.js`.
+Adres: https://muzyka.fbcontrol.pl (CNAME w Cloudflare → jarzynskimaciej-debug.github.io). Repo jest publiczne,
+dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowany** — bez hasła nic z niego nie wynika.
+
+## Szyfrowanie
+- `data/keyinfo.json` — klucz publiczny P-256 + klucz prywatny zaszyfrowany hasłem Macieja (PBKDF2 600k → AES-GCM).
+- Pliki `FBM1`: ECDH z kluczem efemerycznym + AES-GCM (`crypto.js`, ten sam kod w przeglądarce i w Node).
+- Do **dodawania** utworów wystarczy klucz publiczny — hasło nie jest potrzebne i nigdzie go nie zapisujemy.
+- Hasło zna tylko Maciej. Zmiana hasła: w odtwarzaczu (Ustawienia → Hasło), działa przy włączonej synchronizacji.
+
+## Dane
+- `data/index.json` — jawna lista identyfikatorów: `tracks: [{id, h (skrót dźwięku do wykrywania duplikatów), added, u}]`, `playlists: [{id, u}]`.
+- `data/t/<id>.a` dźwięk, `.m` opis (tytuł, album, gatunek, czas), `.c` okładka — zaszyfrowane.
+- `data/p/<id>.p` — playlista (zaszyfrowana). Tworzy je odtwarzacz.
+- `data/sync.enc` — (opcjonalnie) zaszyfrowany klucz GitHub do synchronizacji playlist i wysyłania plików z odtwarzacza.
+
+## Dodanie utworu (najczęstsze zadanie)
+Maciej przysyła link `share.gemini.google/...` albo plik (mp4/m4a/mp3).
+1. Link z Gemini: otworzyć w Chrome Macieja, w stronie wziąć `document.querySelector('video').currentSrc`
+   (oryginał z tagami tytuł/album/gatunek, AAC ~192 kb/s) i zapisać plik na Pulpit; `device_stage_files` → kontener.
+   Przycisk pobierania Gemini daje gorszą jakość (128 kb/s) i bez tagów — tylko awaryjnie. Gdy Chrome blokuje kolejne
+   pobrania z jednej karty, otwierać nową kartę na każdy utwór.
+2. `node tools/dodaj.mjs <plik> [--title "…"] [--added ISO]` — tytuł bierze z tagów; gdy ich brak, odczytać z okładki.
+   Skrypt sam wykrywa duplikaty (ten sam dźwięk) i wyciąga okładkę z wideo.
+3. `git add data && git commit -m "Dodano: <tytuł>" && git push`. Po ~1 min utwór jest na wszystkich urządzeniach.
+Nigdy nie commitować niezaszyfrowanych plików audio/okładek (tylko `data/t/*` z narzędzia).
+
+## Zasady
+- Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
+- Po zmianie `app.js`/`style.css`/`crypto.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, import w app.js, `V` i `SHELL` w sw.js.
+- Teksty po polsku, prosto.

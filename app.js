@@ -1,0 +1,1979 @@
+import * as K from './crypto.js?v=1.0.0';
+
+const VERSION = '1.0.0';
+const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
+const API = 'https://api.github.com';
+const BASE = new URL('./', location.href);
+const td = new TextDecoder();
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ACCENTS = [
+  ['zloty', 'Złoty', '#dcb766'],
+  ['zielony', 'Zielony', '#1ed760'],
+  ['blekit', 'Błękitny', '#4cc2ff'],
+  ['fiolet', 'Fioletowy', '#b38cff'],
+  ['koral', 'Koralowy', '#ff7a66'],
+];
+
+// ---------------------------------------------------------------- ikony
+const P = {
+  play: 'M8 5.14v13.72c0 .79.87 1.27 1.54.84l10.8-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z',
+  pause: 'M6.5 4h3.2c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8H6.5c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8zm7.8 0h3.2c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8h-3.2c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8z',
+  next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
+  prev: 'M6 6h2v12H6zm3.5 6l8.5 6V6z',
+  shuffle: 'M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z',
+  repeat: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
+  repeat1: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z',
+  vol: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
+  volLow: 'M18.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z',
+  mute: 'M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z',
+  more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+  home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
+  homeO: 'M12 5.69l5 4.5V18h-2v-6H9v6H7v-7.81l5-4.5M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z',
+  search: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
+  lib: 'M4 3h2.6v18H4zm5 0h2.6v18H9zm4.9.7l2.5-.7 5 17.3-2.5.7z',
+  add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+  gear: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
+  dl: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 15-5-5h3V8h4v4h3l-5 5z',
+  dlO: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm1-8V7h-2v5H8l4 4 4-4h-3z',
+  down: 'M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z',
+  close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+  queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
+  note: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
+  upload: 'M5 20h14v-2H5v2zm0-10h4v6h6v-6h4l-7-7-7 7z',
+  trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+  edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  up: 'M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z',
+  dn: 'M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z',
+  check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+  offline: 'M19.35 10.04A7.49 7.49 0 0 0 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46a5.497 5.497 0 0 1 8.05 4.87v.5H19c1.66 0 3 1.34 3 3 0 1.13-.64 2.11-1.56 2.62l1.45 1.45C23.16 18.16 24 16.68 24 15c0-2.64-2.05-4.78-4.65-4.96zM3 5.27l2.75 2.74C2.56 8.15 0 10.77 0 14c0 3.31 2.69 6 6 6h11.73l2 2L21 20.73 4.27 4 3 5.27zM7.73 10l8 8H6c-2.21 0-4-1.79-4-4s1.79-4 4-4h1.73z',
+  save: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+  clock: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z',
+  plAdd: 'M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z',
+  playNext: 'M3 6h11v2H3zm0 4h11v2H3zm0 4h7v2H3zm13-1v-3l5 4.5-5 4.5v-3h-3v-3z',
+  cloud: 'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17 15.18 9l1.41 1.41L10 17z',
+  logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',
+  back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
+  lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+  phone: 'M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z',
+};
+function ic(name, size = 24, cls = '') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('width', size);
+  s.setAttribute('height', size);
+  s.setAttribute('aria-hidden', 'true');
+  s.setAttribute('class', 'ic ' + cls);
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', P[name] || P.note);
+  s.append(p);
+  return s;
+}
+
+// ---------------------------------------------------------------- pomocnicze
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (k === 'text') el.textContent = v;
+    else if (k in el && typeof v !== 'string') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : String(kid));
+  }
+  return el;
+}
+const fmt = (s) => {
+  if (!isFinite(s) || s < 0) s = 0;
+  s = Math.floor(s);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+};
+function fmtTotal(s) {
+  const m = Math.round((s || 0) / 60);
+  if (m < 60) return m + ' min';
+  return Math.floor(m / 60) + ' godz. ' + (m % 60) + ' min';
+}
+function plural(n, one, few, many) {
+  if (n === 1) return one;
+  const d = n % 10, t = n % 100;
+  return d >= 2 && d <= 4 && !(t >= 12 && t <= 14) ? few : many;
+}
+const utw = (n) => n + ' ' + plural(n, 'utwór', 'utwory', 'utworów');
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const days = Math.floor((Date.now() - d) / 86400000);
+  if (days < 1) return 'dzisiaj';
+  if (days < 2) return 'wczoraj';
+  if (days < 7) return days + ' dni temu';
+  return d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+const fmtMB = (b) => (b / 1048576).toFixed(b > 104857600 ? 0 : 1).replace('.', ',') + ' MB';
+const newId = () => 't' + K.hex(K.rand(5));
+const newPlId = () => 'p' + K.hex(K.rand(5));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function shuffled(a) {
+  a = a.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function hashStr(s) { let x = 2166136261; for (const c of String(s)) { x ^= c.codePointAt(0); x = Math.imul(x, 16777619); } return x >>> 0; }
+
+// ---------------------------------------------------------------- IndexedDB
+const DB = {
+  db: null,
+  open() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('muzyka', 1);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        for (const s of ['kv', 'audio', 'cover']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s);
+        for (const s of ['meta', 'pl']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
+      };
+      r.onsuccess = () => { this.db = r.result; res(); };
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('Baza zablokowana — zamknij inne karty z odtwarzaczem.'));
+    });
+  },
+  run(store, mode, fn) {
+    return new Promise((res, rej) => {
+      const t = this.db.transaction(store, mode);
+      const req = fn(t.objectStore(store));
+      let out;
+      if (req) req.onsuccess = () => { out = req.result; };
+      t.oncomplete = () => res(out);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error('abort'));
+    });
+  },
+  get(s, k) { return this.run(s, 'readonly', (o) => o.get(k)); },
+  put(s, v, k) { return this.run(s, 'readwrite', (o) => (k === undefined ? o.put(v) : o.put(v, k))); },
+  del(s, k) { return this.run(s, 'readwrite', (o) => o.delete(k)); },
+  all(s) { return this.run(s, 'readonly', (o) => o.getAll()); },
+  keys(s) { return this.run(s, 'readonly', (o) => o.getAllKeys()); },
+  clear(s) { return this.run(s, 'readwrite', (o) => o.clear()); },
+};
+async function putBlob(store, id, blob) {
+  try { await DB.put(store, blob, id); }
+  catch (e) { await DB.put(store, { buf: await blob.arrayBuffer(), type: blob.type }, id); }
+}
+async function getBlob(store, id) {
+  const v = await DB.get(store, id);
+  if (!v) return null;
+  if (v instanceof Blob) return v;
+  if (v.buf) return new Blob([v.buf], { type: v.type });
+  return null;
+}
+
+// ---------------------------------------------------------------- stan
+const S = {
+  priv: null, pub: null, pubB64: '', keyinfo: null, remember: true,
+  token: null,
+  tracks: new Map(), pls: new Map(), cached: new Set(),
+  route: { name: 'home' },
+  order: [], queue: [], qi: -1, ctx: null,
+  shuffle: false, repeat: 'off',
+  dl: { total: 0, done: 0, failed: 0, busy: false },
+  settings: { accent: 'zloty', autoDl: true, autoUpload: true, volume: 0.8 },
+  canVolume: true, muted: false,
+  covers: new Map(), colors: new Map(),
+  lastRefresh: 0, refreshErr: null,
+  installPrompt: null,
+  overlays: [],
+  query: '', editPl: false,
+};
+let curId = null, curUrl = null, pre = null, seeking = false;
+const audio = document.getElementById('audio');
+const root = document.getElementById('app');
+
+function loadSettings() {
+  try { Object.assign(S.settings, JSON.parse(localStorage.getItem('mzk.settings') || '{}')); } catch {}
+}
+function saveSettings() { try { localStorage.setItem('mzk.settings', JSON.stringify(S.settings)); } catch {} }
+function accentHex() { return (ACCENTS.find((a) => a[0] === S.settings.accent) || ACCENTS[0])[2]; }
+function applyAccent() {
+  document.documentElement.style.setProperty('--accent', accentHex());
+}
+function saveState() {
+  try {
+    localStorage.setItem('mzk.player', JSON.stringify({ order: S.order, queue: S.queue, qi: S.qi, ctx: S.ctx, shuffle: S.shuffle, repeat: S.repeat, t: audio.currentTime || 0 }));
+  } catch {}
+}
+function loadState() {
+  try {
+    const p = JSON.parse(localStorage.getItem('mzk.player') || 'null');
+    if (!p) return null;
+    S.order = (p.order || []).filter((id) => S.tracks.has(id));
+    S.queue = (p.queue || []).filter((id) => S.tracks.has(id));
+    S.qi = Math.min(Math.max(0, p.qi | 0), S.queue.length - 1);
+    S.ctx = p.ctx || null; S.shuffle = !!p.shuffle; S.repeat = p.repeat || 'off';
+    return p;
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------- serwer (GitHub Pages + API)
+const dataUrl = (path) => new URL('data/' + path, BASE).href;
+async function getPages(path, { fresh = false, bin = false } = {}) {
+  const r = await fetch(dataUrl(path) + (fresh ? '?t=' + Date.now() : ''), { cache: fresh ? 'no-store' : 'default' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('Serwer odpowiedział ' + r.status);
+  return bin ? new Uint8Array(await r.arrayBuffer()) : r.json();
+}
+const rp = (p) => `/repos/${REPO.owner}/${REPO.name}${p}`;
+async function gh(method, path, body, { raw = false, ok = [], token = S.token } = {}) {
+  const r = await fetch(API + path, {
+    method,
+    cache: 'no-store',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok && !ok.includes(r.status)) {
+    let msg = '';
+    try { msg = (await r.json()).message || ''; } catch {}
+    const e = new Error('GitHub ' + r.status + (msg ? ': ' + msg : ''));
+    e.status = r.status;
+    throw e;
+  }
+  return r;
+}
+async function ghFile(path, ref = REPO.branch) {
+  const r = await gh('GET', rp(`/contents/${path}?ref=${ref}`), null, { raw: true, ok: [404] });
+  if (r.status === 404) return null;
+  return new Uint8Array(await r.arrayBuffer());
+}
+async function readIndex() {
+  if (S.token) {
+    try { const u = await ghFile('data/index.json'); if (u) return normIndex(JSON.parse(td.decode(u))); } catch (e) { console.warn('index api', e); }
+  }
+  return normIndex(await getPages('index.json', { fresh: true }));
+}
+function normIndex(i) { i = i || {}; return { v: 1, tracks: i.tracks || [], playlists: i.playlists || [] }; }
+async function readData(path, { fresh = false } = {}) {
+  let err = null;
+  try { const u = await getPages(path, { fresh, bin: true }); if (u) return u; } catch (e) { err = e; }
+  if (S.token) { const u = await ghFile('data/' + path); if (u) return u; }
+  if (err) throw err;
+  return null;
+}
+// Jeden commit z wieloma plikami (Git Data API); index.json zmieniany funkcją `mut` na świeżej wersji.
+async function commitFiles(files, mut, message) {
+  const blobs = [];
+  for (const f of files) {
+    if (!f.data) continue;
+    const r = await gh('POST', rp('/git/blobs'), { content: K.toB64(f.data), encoding: 'base64' });
+    blobs.push({ path: f.path, mode: '100644', type: 'blob', sha: (await r.json()).sha });
+  }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const head = (await (await gh('GET', rp(`/git/ref/heads/${REPO.branch}`))).json()).object.sha;
+    const base = (await (await gh('GET', rp(`/git/commits/${head}`))).json()).tree.sha;
+    const tree = [...blobs, ...files.filter((f) => !f.data).map((f) => ({ path: f.path, mode: '100644', type: 'blob', sha: null }))];
+    if (mut) {
+      const cur = await ghFile('data/index.json', head);
+      const idx = mut(normIndex(cur ? JSON.parse(td.decode(cur)) : null));
+      const r = await gh('POST', rp('/git/blobs'), { content: JSON.stringify(idx, null, 1), encoding: 'utf-8' });
+      tree.push({ path: 'data/index.json', mode: '100644', type: 'blob', sha: (await r.json()).sha });
+    }
+    const t = await (await gh('POST', rp('/git/trees'), { base_tree: base, tree })).json();
+    const c = await (await gh('POST', rp('/git/commits'), { message, tree: t.sha, parents: [head] })).json();
+    const u = await gh('PATCH', rp(`/git/refs/heads/${REPO.branch}`), { sha: c.sha, force: false }, { ok: [409, 422] });
+    if (u.ok) return c.sha;
+    await sleep(600 + attempt * 700);
+  }
+  throw new Error('Nie udało się zapisać zmian (konflikt). Spróbuj ponownie.');
+}
+
+// ---------------------------------------------------------------- klucze
+async function useKey(saved) {
+  S.pub = K.fromB64(saved.pub);
+  S.pubB64 = saved.pub;
+  S.priv = await K.importPrivate(K.fromB64(saved.d), S.pub);
+}
+async function wipeLocal() {
+  for (const s of ['meta', 'audio', 'cover', 'pl']) await DB.clear(s);
+  for (const k of ['key', 'pending', 'keyinfo']) await DB.del('kv', k);
+  try { sessionStorage.removeItem('mzk.key'); localStorage.removeItem('mzk.player'); } catch {}
+  for (const u of S.covers.values()) URL.revokeObjectURL(u);
+  S.covers.clear(); S.colors.clear(); S.tracks.clear(); S.pls.clear(); S.cached.clear();
+}
+
+// ---------------------------------------------------------------- start
+boot().catch(fatal);
+
+async function boot() {
+  loadSettings();
+  applyAccent();
+  S.canVolume = detectVolume();
+  try { await DB.open(); } catch (e) { return fatal(new Error('Ta przeglądarka nie pozwala zapisywać danych (może tryb prywatny). ' + (e.message || ''))); }
+  registerSW();
+  addEventListener('online', () => { renderStatus(); if (S.priv) { refresh(); queueDownloads(); } });
+  addEventListener('offline', renderStatus);
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installPrompt = e; });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.priv && !S.pendingCode && Date.now() - S.lastRefresh > 90000) refresh();
+  });
+  addEventListener('popstate', onPop);
+  addEventListener('hashchange', () => { if (S.priv && !S.pendingCode) route(); });
+
+  let saved = await DB.get('kv', 'key');
+  if (!saved) {
+    try { const ss = sessionStorage.getItem('mzk.key'); if (ss) { saved = JSON.parse(ss); S.remember = false; } } catch {}
+  }
+  if (!saved) { await wipeLocal(); return showGate(); }
+  await useKey(saved);
+  const pending = await DB.get('kv', 'pending');
+  if (pending) return showPending(pending.code);
+  await enterApp();
+}
+
+async function enterApp() {
+  await loadLocal();
+  showApp();
+  refresh();
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
+}
+
+function fatal(e) {
+  console.error(e);
+  root.replaceChildren(h('div', { class: 'gate' }, h('div', { class: 'gate-box' },
+    logo(), h('h1', { class: 'gate-title' }, 'Coś poszło nie tak'),
+    h('p', { class: 'gate-text' }, String(e && e.message || e)),
+    h('button', { class: 'pill', onclick: () => location.reload() }, 'Spróbuj ponownie'))));
+}
+
+function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('sw', e));
+}
+
+function detectVolume() {
+  if (IS_IOS) return false;
+  try { const a = new Audio(); a.volume = 0.5; return Math.abs(a.volume - 0.5) < 0.01; } catch { return false; }
+}
+
+function logo() {
+  return h('div', { class: 'brand' }, h('img', { class: 'brand-logo', src: 'icons/fbc.svg', alt: '' }), h('img', { class: 'brand-wm', src: 'icons/muzyka.svg', alt: 'MUZYKA' }));
+}
+
+// Wejście: logo FBC z animacją + MUZYKA. Dotknięcie pomija.
+(function intro() {
+  const el = document.getElementById('intro');
+  if (!el) return;
+  const gone = () => el.isConnected && el.remove();
+  el.addEventListener('click', () => { el.classList.add('skip'); setTimeout(gone, 320); });
+  el.addEventListener('animationend', (e) => { if (e.animationName === 'introOut') gone(); });
+  setTimeout(gone, 4200);
+})();
+
+// ---------------------------------------------------------------- bramka: ustawienie hasła / logowanie
+async function showGate(msg) {
+  root.replaceChildren(h('div', { class: 'gate' }, h('div', { class: 'gate-box' }, logo(), h('div', { class: 'spinner' }))));
+  let ki = null, err = null;
+  try { ki = await getPages('keyinfo.json', { fresh: true }); } catch (e) { err = e; }
+  if (!ki && err) ki = await DB.get('kv', 'keyinfo');
+  if (ki) { S.keyinfo = ki; await DB.put('kv', ki, 'keyinfo'); return showLogin(msg); }
+  if (err) {
+    return root.replaceChildren(h('div', { class: 'gate' }, h('div', { class: 'gate-box' },
+      logo(), h('h1', { class: 'gate-title' }, 'Brak internetu'),
+      h('p', { class: 'gate-text' }, 'Pierwsze logowanie na tym urządzeniu wymaga internetu. Później muzyka gra też bez sieci.'),
+      h('button', { class: 'pill', onclick: () => showGate() }, 'Spróbuj ponownie'))));
+  }
+  showSetup();
+}
+
+function pwField(id, label, auto) {
+  return h('label', { class: 'field' }, h('span', {}, label),
+    h('input', { id, type: 'password', autocomplete: auto, required: true, minlength: 6, enterkeyhint: 'go' }));
+}
+
+function showLogin(msg) {
+  const err = h('p', { class: 'gate-err', role: 'alert' }, msg || '');
+  const btn = h('button', { class: 'pill', type: 'submit' }, 'Wejdź');
+  const remember = h('input', { type: 'checkbox', checked: true, id: 'remember' });
+  const form = h('form', { class: 'gate-box', onsubmit: async (e) => {
+    e.preventDefault();
+    const pw = $('#pw').value;
+    if (!pw) return;
+    btn.disabled = true; btn.textContent = 'Sprawdzam…'; err.textContent = '';
+    try {
+      const { d, pub } = await K.unlock(S.keyinfo, pw);
+      const saved = { d: K.toB64(d), pub: K.toB64(pub) };
+      S.remember = remember.checked;
+      if (S.remember) await DB.put('kv', saved, 'key');
+      else sessionStorage.setItem('mzk.key', JSON.stringify(saved));
+      await useKey(saved);
+      await enterApp();
+    } catch (e2) {
+      console.warn(e2);
+      err.textContent = 'To nie jest właściwe hasło. Spróbuj jeszcze raz.';
+      btn.disabled = false; btn.textContent = 'Wejdź';
+      $('#pw').select();
+    }
+  } },
+    logo(), h('h1', { class: 'gate-title' }, 'Zaloguj się'),
+    pwField('pw', 'Hasło', 'current-password'),
+    h('label', { class: 'check' }, remember, h('span', {}, 'Zapamiętaj na tym urządzeniu')),
+    err, btn,
+    h('p', { class: 'gate-note' }, 'Po zalogowaniu utwory pobierają się na to urządzenie i grają też bez internetu.'));
+  root.replaceChildren(h('div', { class: 'gate' }, form));
+  setTimeout(() => $('#pw') && $('#pw').focus(), 50);
+}
+
+function showSetup() {
+  const err = h('p', { class: 'gate-err', role: 'alert' });
+  const btn = h('button', { class: 'pill', type: 'submit' }, 'Ustaw hasło');
+  const form = h('form', { class: 'gate-box', onsubmit: async (e) => {
+    e.preventDefault();
+    const a = $('#pw1').value, b = $('#pw2').value;
+    if (a.length < 6) { err.textContent = 'Hasło musi mieć co najmniej 6 znaków.'; return; }
+    if (a !== b) { err.textContent = 'Hasła się różnią. Wpisz je jeszcze raz.'; return; }
+    btn.disabled = true; btn.textContent = 'Tworzę klucz…'; err.textContent = '';
+    try {
+      const res = await K.createKeys(a);
+      const saved = { d: K.toB64(res.d), pub: K.toB64(res.pub) };
+      await DB.put('kv', saved, 'key');
+      await DB.put('kv', { code: res.code, at: Date.now() }, 'pending');
+      await useKey(saved);
+      showPending(res.code);
+    } catch (e2) {
+      console.error(e2);
+      err.textContent = 'Nie udało się utworzyć klucza: ' + e2.message;
+      btn.disabled = false; btn.textContent = 'Ustaw hasło';
+    }
+  } },
+    logo(), h('h1', { class: 'gate-title' }, 'Ustaw hasło'),
+    h('p', { class: 'gate-text' }, 'To jednorazowe. Tym hasłem wejdziesz potem na każdym urządzeniu.'),
+    pwField('pw1', 'Hasło', 'new-password'), pwField('pw2', 'Powtórz hasło', 'new-password'),
+    err, btn,
+    h('p', { class: 'gate-note' }, 'Hasła nie da się odzyskać — zapisz je w bezpiecznym miejscu.'));
+  root.replaceChildren(h('div', { class: 'gate' }, form));
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const ta = h('textarea', { style: { position: 'fixed', opacity: '0' } }, text);
+  document.body.append(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  ta.remove();
+  return ok;
+}
+
+function showPending(code) {
+  S.pendingCode = code;
+  const status = h('p', { class: 'gate-wait' }, h('span', { class: 'spinner sm' }), 'Czekam, aż Claude zapisze kod…');
+  const copyBtn = h('button', { class: 'pill', type: 'button', onclick: async () => {
+    const ok = await copyText(code);
+    copyBtn.textContent = ok ? 'Skopiowano ✓' : 'Zaznacz kod i skopiuj ręcznie';
+  } }, 'Kopiuj kod');
+  root.replaceChildren(h('div', { class: 'gate' }, h('div', { class: 'gate-box wide' },
+    logo(), h('h1', { class: 'gate-title' }, 'Hasło ustawione'),
+    h('p', { class: 'gate-text' }, 'Skopiuj ten kod i wklej go Claude\'owi w czacie. Gdy go zapisze, utwory pojawią się tutaj same.'),
+    h('textarea', { class: 'code', readonly: true, rows: 4, onclick: (e) => e.target.select() }, code),
+    copyBtn, status,
+    h('p', { class: 'gate-note' }, 'Kod nie zawiera hasła — jest bezpieczny do wysłania.'),
+    h('button', { class: 'linkbtn', type: 'button', onclick: async () => {
+      await DB.del('kv', 'pending'); await DB.del('kv', 'key'); S.pendingCode = null; showGate();
+    } }, 'Zacznij od nowa'))));
+  pollPending();
+}
+
+async function pollPending() {
+  while (S.pendingCode) {
+    await sleep(8000);
+    if (!S.pendingCode) return;
+    let ki = null;
+    try { ki = await getPages('keyinfo.json', { fresh: true }); } catch { continue; }
+    if (!ki) continue;
+    S.pendingCode = null;
+    await DB.del('kv', 'pending');
+    if (ki.pub === S.pubB64) {
+      S.keyinfo = ki; await DB.put('kv', ki, 'keyinfo');
+      await enterApp();
+    } else {
+      await DB.del('kv', 'key');
+      S.priv = null;
+      showGate('Hasło ustawiono na innym urządzeniu — wpisz je tutaj.');
+    }
+    return;
+  }
+}
+
+// ---------------------------------------------------------------- dane lokalne
+async function loadLocal() {
+  for (const m of await DB.all('meta')) S.tracks.set(m.id, m);
+  for (const p of await DB.all('pl')) S.pls.set(p.id, p);
+  for (const id of await DB.keys('audio')) S.cached.add(id);
+  for (const id of await DB.keys('cover')) await loadCover(id);
+  S.keyinfo = S.keyinfo || (await DB.get('kv', 'keyinfo'));
+  const t = await DB.get('kv', 'token');
+  if (t) S.token = t;
+}
+async function loadCover(id) {
+  const b = await getBlob('cover', id);
+  if (!b) return;
+  const old = S.covers.get(id);
+  if (old && !old.startsWith('data:')) URL.revokeObjectURL(old);
+  S.covers.set(id, URL.createObjectURL(b));
+  S.colors.delete(id);
+}
+function coverUrl(id) {
+  if (S.covers.has(id)) return S.covers.get(id);
+  const m = S.tracks.get(id);
+  if (!m) return '';
+  const url = makeCover(m);
+  S.covers.set(id, url);
+  return url;
+}
+const PALETTES = [['#4b2a6b', '#c76a8a'], ['#1e3a5f', '#4cc2ff'], ['#5b2333', '#e3b341'], ['#1f4d3a', '#8fd18c'], ['#3d2d1e', '#e8a85c'], ['#26265c', '#9a8cff'], ['#4a1f1f', '#ff7a66']];
+function makeCover(m) {
+  const [a, b] = PALETTES[hashStr(m.title) % PALETTES.length];
+  const c = document.createElement('canvas');
+  c.width = c.height = 480;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 480, 480);
+  g.addColorStop(0, a); g.addColorStop(1, b);
+  x.fillStyle = g; x.fillRect(0, 0, 480, 480);
+  x.globalAlpha = 0.18; x.fillStyle = '#fff';
+  x.translate(250, 40); x.scale(11, 11);
+  x.fill(new Path2D(P.note));
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1;
+  x.fillStyle = '#fff'; x.font = '800 44px Figtree, system-ui, sans-serif';
+  const words = String(m.title).split(/\s+/), lines = [];
+  let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > 400 && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  lines.slice(-4).forEach((l, i, arr) => x.fillText(l, 36, 440 - (arr.length - 1 - i) * 50));
+  S.colors.set(m.id, a);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+function colorOf(id) {
+  if (S.colors.has(id)) return S.colors.get(id);
+  S.colors.set(id, '#3a3a3a');
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 16;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, 16, 16);
+      const d = x.getImageData(0, 0, 16, 16).data;
+      let r = 0, g = 0, b = 0, w = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const R = d[i], G = d[i + 1], B = d[i + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+        const wt = 0.1 + (mx ? (mx - mn) / mx : 0) * (mx > 25 && mn < 235 ? 1.4 : 0.1);
+        r += R * wt; g += G * wt; b += B * wt; w += wt;
+      }
+      S.colors.set(id, tame(r / w, g / w, b / w));
+      paintColors();
+    } catch (e) { console.warn(e); }
+  };
+  img.src = coverUrl(id);
+  return S.colors.get(id);
+}
+function tame(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  let hh = 0, s = 0, l = (mx + mn) / 2;
+  if (mx !== mn) {
+    const d = mx - mn;
+    s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    hh /= 6;
+  }
+  s = Math.min(0.7, Math.max(0.15, s));
+  l = Math.min(0.4, Math.max(0.24, l));
+  return `hsl(${Math.round(hh * 360)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
+}
+function paintColors() {
+  for (const el of $$('[data-tint]')) el.style.setProperty('--tint', colorOf(el.dataset.tint));
+}
+function img(id, cls) {
+  return h('img', { class: cls, src: coverUrl(id), alt: '', loading: 'lazy', decoding: 'async' });
+}
+
+// ---------------------------------------------------------------- synchronizacja z serwerem
+let refreshing = null;
+function refresh() {
+  if (!refreshing) refreshing = doRefresh().finally(() => { refreshing = null; });
+  return refreshing;
+}
+async function doRefresh() {
+  if (!navigator.onLine) { renderStatus(); return; }
+  S.refreshErr = null;
+  renderStatus();
+  try {
+    const ki = await getPages('keyinfo.json', { fresh: true });
+    if (ki) {
+      if (ki.pub !== S.pubB64) return logout('Klucz biblioteki się zmienił — zaloguj się ponownie.');
+      S.keyinfo = ki; await DB.put('kv', ki, 'keyinfo');
+    }
+    const se = await getPages('sync.enc', { fresh: true, bin: true });
+    if (se) {
+      try { const t = await K.openJSON(se, S.priv, S.pub); S.token = t.token; await DB.put('kv', t.token, 'token'); }
+      catch (e) { console.warn('sync token', e); }
+    } else if (S.token) { S.token = null; await DB.del('kv', 'token'); }
+    const idx = await readIndex();
+    await syncTracks(idx);
+    await syncPlaylists(idx);
+    S.lastRefresh = Date.now();
+  } catch (e) {
+    console.warn('refresh', e);
+    S.refreshErr = e.message;
+  }
+  renderAll();
+  queueDownloads();
+  uploadPending();
+}
+
+async function syncTracks(idx) {
+  const remote = new Map(idx.tracks.map((t) => [t.id, t]));
+  for (const t of idx.tracks) {
+    const local = S.tracks.get(t.id);
+    if (local && local.source === 'lib' && (local.u || 0) >= (t.u || 0)) continue;
+    if (local && local.source === 'local') { local.source = 'lib'; local.u = t.u || 0; await DB.put('meta', local); continue; }
+    try {
+      const enc = await readData(`t/${t.id}.m`, { fresh: !!local });
+      if (!enc) continue;
+      const m = await K.openJSON(enc, S.priv, S.pub);
+      const meta = { ...m, id: t.id, source: 'lib', added: m.added || t.added, u: t.u || m.u || 0 };
+      if (m.cover && !(await DB.get('cover', t.id))) {
+        const c = await readData(`t/${t.id}.c`);
+        if (c) { await putBlob('cover', t.id, new Blob([await K.open(c, S.priv, S.pub)], { type: m.cover })); await loadCover(t.id); }
+      }
+      await DB.put('meta', meta);
+      S.tracks.set(t.id, meta);
+    } catch (e) { console.warn('meta', t.id, e); }
+  }
+  for (const [id, m] of [...S.tracks]) {
+    if (m.source === 'lib' && !remote.has(id)) await forgetTrack(id);
+  }
+}
+
+async function syncPlaylists(idx) {
+  const remote = new Map(idx.playlists.map((p) => [p.id, p]));
+  for (const p of idx.playlists) {
+    const local = S.pls.get(p.id);
+    if (local && (local.deleted || (local.dirty && (local.updated || 0) >= (p.u || 0)))) continue;
+    if (!local || (p.u || 0) > (local.updated || 0)) {
+      try {
+        const enc = await readData(`p/${p.id}.p`, { fresh: true });
+        if (!enc) continue;
+        const r = await K.openJSON(enc, S.priv, S.pub);
+        const pl = { id: p.id, name: r.name, tracks: r.tracks || [], created: r.created, updated: p.u || r.updated || 0, synced: true, dirty: false };
+        await DB.put('pl', pl);
+        S.pls.set(p.id, pl);
+      } catch (e) { console.warn('pl', p.id, e); }
+    }
+  }
+  for (const [id, pl] of [...S.pls]) {
+    if (remote.has(id)) continue;
+    if (pl.deleted || (pl.synced && !pl.dirty)) { await DB.del('pl', id); S.pls.delete(id); }
+  }
+  if (S.token) await pushPlaylists(remote);
+}
+
+let pushing = null;
+function pushSoon() {
+  clearTimeout(pushSoon.t);
+  pushSoon.t = setTimeout(() => { if (S.token && navigator.onLine) pushPlaylists().catch((e) => toast('Nie udało się zapisać playlist: ' + e.message)); }, 1200);
+}
+async function pushPlaylists(remote) {
+  if (pushing) return pushing;
+  pushing = (async () => {
+    if (!remote) remote = new Map((await readIndex()).playlists.map((p) => [p.id, p]));
+    const push = [...S.pls.values()].filter((p) => p.dirty && !p.deleted);
+    const del = [...S.pls.values()].filter((p) => p.deleted);
+    if (!push.length && !del.length) return;
+    const files = [];
+    for (const p of push) files.push({ path: `data/p/${p.id}.p`, data: await K.sealJSON({ name: p.name, tracks: p.tracks, created: p.created, updated: p.updated }, S.pub) });
+    for (const p of del) if (remote.has(p.id)) files.push({ path: `data/p/${p.id}.p`, data: null });
+    const snap = new Map(push.map((p) => [p.id, p.updated]));
+    await commitFiles(files, (idx) => {
+      const m = new Map(idx.playlists.map((x) => [x.id, x]));
+      for (const p of push) m.set(p.id, { id: p.id, u: p.updated });
+      for (const p of del) m.delete(p.id);
+      idx.playlists = [...m.values()];
+      return idx;
+    }, 'Playlisty: ' + [...push.map((p) => p.name), ...del.map((p) => '−' + p.name)].join(', ').slice(0, 120));
+    for (const p of push) if (S.pls.get(p.id) === p && p.updated === snap.get(p.id)) { p.dirty = false; p.synced = true; await DB.put('pl', p); }
+    for (const p of del) { await DB.del('pl', p.id); S.pls.delete(p.id); }
+  })().finally(() => { pushing = null; });
+  return pushing;
+}
+
+async function forgetTrack(id) {
+  await DB.del('meta', id); await DB.del('audio', id); await DB.del('cover', id);
+  S.tracks.delete(id); S.cached.delete(id);
+  const u = S.covers.get(id);
+  if (u && !u.startsWith('data:')) URL.revokeObjectURL(u);
+  S.covers.delete(id); S.colors.delete(id);
+}
+
+// ---------------------------------------------------------------- pobieranie na urządzenie
+const inflight = new Map();
+function fetchAudio(id) {
+  if (inflight.has(id)) return inflight.get(id);
+  const p = (async () => {
+    const m = S.tracks.get(id);
+    if (!m) throw new Error('Nie ma takiego utworu');
+    const enc = await readData(`t/${id}.a`);
+    if (!enc) throw new Error('Utwór jeszcze się publikuje — spróbuj za minutę.');
+    const blob = new Blob([await K.open(enc, S.priv, S.pub)], { type: m.mime || 'audio/mp4' });
+    await putBlob('audio', id, blob);
+    S.cached.add(id);
+    return blob;
+  })().finally(() => inflight.delete(id));
+  inflight.set(id, p);
+  return p;
+}
+async function queueDownloads() {
+  if (S.dl.busy || !S.settings.autoDl || !S.priv) return;
+  const todo = [...S.tracks.values()].filter((m) => m.source === 'lib' && !S.cached.has(m.id));
+  if (!todo.length) { S.dl = { total: 0, done: 0, failed: 0, busy: false }; renderStatus(); return; }
+  const upNext = new Set(S.queue.slice(S.qi, S.qi + 3));
+  todo.sort((a, b) => (upNext.has(b.id) - upNext.has(a.id)) || String(b.added).localeCompare(String(a.added)));
+  S.dl = { total: todo.length, done: 0, failed: 0, busy: true };
+  renderStatus();
+  const work = todo.slice();
+  const worker = async () => {
+    while (work.length && navigator.onLine && S.priv) {
+      const m = work.shift();
+      try { await fetchAudio(m.id); S.dl.done++; } catch (e) { S.dl.failed++; console.warn('dl', m.id, e); }
+      renderStatus();
+      markCached(m.id);
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  S.dl.busy = false;
+  renderStatus();
+  if (S.dl.failed && navigator.onLine) setTimeout(queueDownloads, 60000);
+}
+function markCached(id) {
+  for (const el of $$(`[data-id="${id}"] .tr-sub`)) {
+    if (S.cached.has(id) && !el.querySelector('.dl-ic')) el.prepend(ic('dl', 14, 'dl-ic'));
+  }
+  for (const el of $$(`[data-id="${id}"]`)) el.classList.toggle('off', !available(id));
+}
+const available = (id) => S.cached.has(id) || navigator.onLine;
+
+// ---------------------------------------------------------------- odtwarzanie
+function startList(ids, startId, ctx, { shuffle } = {}) {
+  ids = ids.filter((id) => S.tracks.has(id));
+  if (!ids.length) return;
+  if (shuffle !== undefined) S.shuffle = shuffle;
+  S.order = ids.slice();
+  S.ctx = ctx || null;
+  if (S.shuffle) {
+    const first = startId || ids[Math.floor(Math.random() * ids.length)];
+    S.queue = [first, ...shuffled(ids.filter((x) => x !== first))];
+    S.qi = 0;
+  } else {
+    S.queue = ids.slice();
+    S.qi = Math.max(0, ids.indexOf(startId));
+  }
+  playAt(S.qi);
+}
+
+async function playAt(qi, { autoplay = true, at = 0 } = {}) {
+  if (!S.queue.length) return;
+  S.qi = Math.max(0, Math.min(qi, S.queue.length - 1));
+  const id = S.queue[S.qi];
+  const m = S.tracks.get(id);
+  if (!m) return;
+  curId = id;
+  renderNow();
+  let url = null;
+  if (pre && pre.id === id) { url = pre.url; pre = null; }
+  else {
+    let blob = await getBlob('audio', id);
+    if (!blob) {
+      if (!navigator.onLine) { toast('„' + m.title + '” nie jest jeszcze na tym urządzeniu, a nie ma internetu.'); return; }
+      setLoading(true);
+      try { blob = await fetchAudio(id); } catch (e) { setLoading(false); toast('Nie udało się wczytać „' + m.title + '”: ' + e.message); return; }
+      setLoading(false);
+      markCached(id);
+    }
+    if (curId !== id) return;
+    url = URL.createObjectURL(blob);
+  }
+  const old = curUrl;
+  curUrl = url;
+  audio.src = url;
+  if (old && old !== url) setTimeout(() => URL.revokeObjectURL(old), 2000);
+  if (at) {
+    const seek = () => { try { audio.currentTime = at; } catch {} };
+    if (audio.readyState >= 1) seek(); else audio.addEventListener('loadedmetadata', seek, { once: true });
+  }
+  if (autoplay) { try { await audio.play(); } catch (e) { console.warn('play', e); } }
+  updateMediaSession(m);
+  saveState();
+  renderAll();
+  prepareNext();
+}
+
+async function prepareNext() {
+  const nid = S.queue[S.qi + 1] || (S.repeat === 'all' ? S.queue[0] : null);
+  if (!nid || (pre && pre.id === nid)) return;
+  if (pre) { URL.revokeObjectURL(pre.url); pre = null; }
+  const blob = await getBlob('audio', nid);
+  if (blob && S.queue[S.qi + 1] === nid || (blob && S.repeat === 'all')) pre = { id: nid, url: URL.createObjectURL(blob) };
+}
+
+function toggle() {
+  if (!curId) {
+    const ids = currentListIds();
+    if (ids.length) startList(ids, null, currentCtx());
+    return;
+  }
+  if (!audio.src) return playAt(S.qi);
+  if (audio.paused) audio.play().catch((e) => console.warn(e)); else audio.pause();
+}
+function next(user = false) {
+  if (!S.queue.length) return;
+  if (!user && S.repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); return; }
+  let n = S.qi + 1;
+  if (n >= S.queue.length) {
+    if (S.repeat === 'all' || user) n = 0;
+    else { S.qi = 0; playAt(0, { autoplay: false }); return; }
+  }
+  playAt(n);
+}
+function prev() {
+  if (!S.queue.length) return;
+  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+  playAt(S.qi > 0 ? S.qi - 1 : (S.repeat === 'all' ? S.queue.length - 1 : 0));
+}
+function setShuffle(on) {
+  S.shuffle = on;
+  const cur = S.queue[S.qi];
+  if (on) { S.queue = cur ? [cur, ...shuffled(S.order.filter((x) => x !== cur))] : shuffled(S.order); S.qi = 0; }
+  else { S.queue = S.order.slice(); S.qi = Math.max(0, S.queue.indexOf(cur)); }
+  if (pre) { URL.revokeObjectURL(pre.url); pre = null; }
+  prepareNext(); saveState(); renderAll();
+}
+function cycleRepeat() {
+  S.repeat = S.repeat === 'off' ? 'all' : S.repeat === 'all' ? 'one' : 'off';
+  prepareNext(); saveState(); renderAll();
+}
+function playNext(id) {
+  if (!curId) return startList([id], id, null);
+  S.queue.splice(S.qi + 1, 0, id);
+  const oi = S.order.indexOf(curId);
+  S.order.splice(oi + 1, 0, id);
+  if (pre) { URL.revokeObjectURL(pre.url); pre = null; }
+  prepareNext(); saveState();
+  toast('Zagra jako następny');
+}
+function addToQueue(id) {
+  if (!curId) return startList([id], id, null);
+  S.queue.push(id); S.order.push(id);
+  saveState();
+  toast('Dodano do kolejki');
+}
+
+audio.addEventListener('ended', () => {
+  const nid = S.queue[S.qi + 1];
+  if (S.repeat !== 'one' && pre && nid === pre.id) {
+    // ustawiamy od razu (ważne dla iPhone'a z wygaszonym ekranem)
+    S.qi += 1; curId = nid;
+    const old = curUrl; curUrl = pre.url; pre = null;
+    audio.src = curUrl;
+    audio.play().catch(() => {});
+    if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
+    updateMediaSession(S.tracks.get(nid)); saveState(); renderAll(); prepareNext();
+    return;
+  }
+  next(false);
+});
+audio.addEventListener('play', () => { renderPlayState(); setMSState('playing'); });
+audio.addEventListener('pause', () => { renderPlayState(); setMSState('paused'); saveState(); });
+audio.addEventListener('timeupdate', onTime);
+audio.addEventListener('loadedmetadata', onTime);
+audio.addEventListener('waiting', () => setLoading(true));
+audio.addEventListener('playing', () => setLoading(false));
+audio.addEventListener('canplay', () => setLoading(false));
+audio.addEventListener('error', () => {
+  if (!audio.src) return;
+  const m = S.tracks.get(curId);
+  toast('Ten plik nie chce się odtworzyć' + (m ? ': „' + m.title + '”' : '') + '.');
+});
+setInterval(() => { if (!audio.paused) saveState(); }, 5000);
+
+function setLoading(on) { for (const el of $$('.js-play')) el.classList.toggle('loading', on); }
+
+function onTime() {
+  if (seeking) return;
+  const d = audio.duration || (S.tracks.get(curId) || {}).duration || 0;
+  const t = audio.currentTime || 0;
+  for (const el of $$('.js-cur')) el.textContent = fmt(t);
+  for (const el of $$('.js-dur')) el.textContent = fmt(d);
+  for (const el of $$('.js-seek')) { el.value = d ? Math.round((t / d) * 1000) : 0; el.style.setProperty('--p', (d ? (t / d) * 100 : 0) + '%'); }
+  for (const el of $$('.js-line')) el.style.setProperty('--p', (d ? (t / d) * 100 : 0) + '%');
+  if ('mediaSession' in navigator && d && isFinite(d) && navigator.mediaSession.setPositionState) {
+    try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(t, d), playbackRate: audio.playbackRate || 1 }); } catch {}
+  }
+}
+
+function setVolume(v) {
+  S.settings.volume = Math.max(0, Math.min(1, v));
+  S.muted = S.settings.volume === 0;
+  audio.volume = S.settings.volume;
+  audio.muted = false;
+  saveSettings();
+  renderVolume();
+}
+function toggleMute() {
+  if (audio.muted || S.settings.volume === 0) { audio.muted = false; if (S.settings.volume === 0) setVolume(0.6); }
+  else audio.muted = true;
+  renderVolume();
+}
+
+// Ekran blokady / słuchawki / samochód
+function updateMediaSession(m) {
+  if (!('mediaSession' in navigator) || !m) return;
+  let art = coverUrl(m.id);
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: m.title, artist: m.artist || m.album || 'Muzyka', album: m.album || '',
+      artwork: art ? [{ src: art, sizes: '512x512', type: art.startsWith('data:') ? 'image/jpeg' : (m.cover || 'image/jpeg') }] : [],
+    });
+  } catch (e) { console.warn(e); }
+}
+function setMSState(s) { try { navigator.mediaSession.playbackState = s; } catch {} }
+function setupMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  const set = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
+  set('play', () => { if (audio.src) audio.play(); else toggle(); });
+  set('pause', () => audio.pause());
+  set('previoustrack', prev);
+  set('nexttrack', () => next(true));
+  set('seekto', (d) => { if (d.fastSeek && audio.fastSeek) audio.fastSeek(d.seekTime); else audio.currentTime = d.seekTime; onTime(); });
+}
+
+// ---------------------------------------------------------------- powłoka aplikacji
+function showApp() {
+  root.replaceChildren(
+    h('div', { class: 'shell' },
+      h('aside', { class: 'side' },
+        h('nav', { class: 'panel nav' },
+          navLink('home', 'Główna', 'homeO', 'home'),
+          navLink('search', 'Szukaj', 'search', 'search')),
+        h('section', { class: 'panel lib' },
+          h('header', { class: 'lib-head' },
+            h('a', { href: '#/biblioteka', class: 'lib-title' }, ic('lib'), h('span', {}, 'Twoja biblioteka')),
+            h('button', { class: 'iconbtn', 'aria-label': 'Utwórz playlistę lub dodaj pliki', title: 'Utwórz', onclick: openCreateMenu }, ic('add', 20))),
+          h('div', { class: 'lib-list', id: 'libList' }))),
+      h('main', { class: 'panel main', id: 'main' }),
+      h('footer', { class: 'bar', id: 'bar' }),
+      h('nav', { class: 'tabs', id: 'tabs' },
+        tabLink('home', 'Główna', 'homeO', 'home'),
+        tabLink('search', 'Szukaj', 'search', 'search'),
+        tabLink('library', 'Biblioteka', 'lib', 'lib'))),
+    h('div', { class: 'full', id: 'full', hidden: true }),
+    h('div', { class: 'sheet-wrap', id: 'sheet', hidden: true }),
+    h('div', { class: 'toasts', id: 'toasts', 'aria-live': 'polite' }),
+    h('input', { type: 'file', id: 'file', hidden: true, multiple: true, accept: 'audio/*,video/mp4,.mp3,.m4a,.mp4,.aac,.wav,.ogg,.opus,.flac', onchange: (e) => { importFiles([...e.target.files]); e.target.value = ''; } }));
+  if (S.canVolume) { audio.volume = S.settings.volume; }
+  setupMediaSession();
+  const st = loadState();
+  buildBar();
+  route();
+  if (st && S.queue.length) { curId = S.queue[S.qi]; restoreTrack(st.t || 0); }
+  document.addEventListener('keydown', onKey);
+}
+async function restoreTrack(t) {
+  const id = curId;
+  const blob = await getBlob('audio', id);
+  if (!blob || curId !== id) { renderAll(); return; }
+  curUrl = URL.createObjectURL(blob);
+  audio.src = curUrl;
+  audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = t; } catch {} onTime(); }, { once: true });
+  updateMediaSession(S.tracks.get(id));
+  renderAll();
+  prepareNext();
+}
+const ROUTES = { home: '#/', search: '#/szukaj', library: '#/biblioteka', all: '#/wszystkie', local: '#/na-urzadzeniu', settings: '#/ustawienia' };
+function navLink(name, label, icon, iconOn) {
+  return h('a', { class: 'nav-a', href: ROUTES[name], 'data-route': name, 'data-ic': icon, 'data-icon': iconOn }, ic(icon), h('span', {}, label));
+}
+function tabLink(name, label, icon, iconOn) {
+  return h('a', { class: 'tab', href: ROUTES[name], 'data-route': name }, ic(icon, 24), h('span', {}, label));
+}
+function parseRoute() {
+  const hsh = location.hash.replace(/^#\/?/, '');
+  if (!hsh) return { name: 'home' };
+  const [a, b] = hsh.split('/');
+  if (a === 'szukaj') return { name: 'search' };
+  if (a === 'biblioteka') return { name: 'library' };
+  if (a === 'wszystkie') return { name: 'all' };
+  if (a === 'na-urzadzeniu') return { name: 'local' };
+  if (a === 'ustawienia') return { name: 'settings' };
+  if (a === 'p' && b) return { name: 'pl', id: decodeURIComponent(b) };
+  return { name: 'home' };
+}
+function route() {
+  const r = parseRoute();
+  const changed = r.name !== S.route.name || r.id !== S.route.id;
+  S.route = r;
+  if (changed) S.editPl = false;
+  renderMain();
+  renderSide();
+  if (changed) { const mn = $('#main'); if (mn) mn.scrollTop = 0; }
+}
+function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+
+function renderAll() {
+  if (!$('#main')) return;
+  renderSide();
+  renderMain(true);
+  renderBar();
+  renderFull();
+  renderStatus();
+}
+
+// ---------------------------------------------------------------- listy
+const libIds = () => [...S.tracks.values()].sort((a, b) => String(b.added || '').localeCompare(String(a.added || ''))).map((m) => m.id);
+const localIds = () => libIds().filter((id) => S.tracks.get(id).source === 'local');
+const plIds = (pl) => pl.tracks.filter((id) => S.tracks.has(id));
+const playlists = () => [...S.pls.values()].filter((p) => !p.deleted).sort((a, b) => (b.created || 0) - (a.created || 0));
+function currentListIds() {
+  const r = S.route;
+  if (r.name === 'pl') { const p = S.pls.get(r.id); return p ? plIds(p) : []; }
+  if (r.name === 'local') return localIds();
+  return libIds();
+}
+function currentCtx() {
+  const r = S.route;
+  if (r.name === 'pl') { const p = S.pls.get(r.id); return p ? { type: 'pl', id: p.id, name: p.name } : null; }
+  if (r.name === 'local') return { type: 'local', name: 'Na tym urządzeniu' };
+  return { type: 'all', name: 'Wszystkie utwory' };
+}
+function ctxActive(ctx) {
+  if (!S.ctx || !ctx) return false;
+  return S.ctx.type === ctx.type && (S.ctx.id || '') === (ctx.id || '');
+}
+
+function renderSide() {
+  const box = $('#libList');
+  if (!box) return;
+  const items = [libTile({ type: 'all', name: 'Wszystkie utwory', sub: 'Playlista • ' + utw(S.tracks.size), href: ROUTES.all, art: allArt() })];
+  const loc = localIds();
+  if (loc.length) items.push(libTile({ type: 'local', name: 'Na tym urządzeniu', sub: 'Pliki z urządzenia • ' + utw(loc.length), href: ROUTES.local, art: localArt() }));
+  for (const p of playlists()) items.push(libTile({ type: 'pl', id: p.id, name: p.name, sub: 'Playlista • ' + utw(plIds(p).length), href: '#/p/' + encodeURIComponent(p.id), art: plArt(p) }));
+  box.replaceChildren(...items);
+  for (const a of $$('[data-route]')) {
+    const on = a.dataset.route === S.route.name || (a.dataset.route === 'library' && ['library', 'pl', 'all', 'local'].includes(S.route.name) && matchMedia('(max-width: 900px)').matches);
+    a.classList.toggle('on', on);
+    if (a.dataset.ic) a.querySelector('svg').replaceWith(ic(on ? a.dataset.icon : a.dataset.ic));
+  }
+}
+function libTile({ type, id, name, sub, href, art }) {
+  const active = (S.route.name === type && (S.route.id || '') === (id || '')) ;
+  const playingHere = ctxActive({ type, id }) && !audio.paused;
+  return h('a', { class: 'lt' + (active ? ' on' : ''), href },
+    art, h('span', { class: 'lt-text' }, h('span', { class: 'lt-name' + (playingHere ? ' acc' : '') }, name), h('span', { class: 'lt-sub' }, sub)),
+    playingHere ? ic('vol', 16, 'lt-vol') : null);
+}
+function allArt(cls = 'art-sm') { return h('span', { class: cls + ' art-all' }, ic('note', cls === 'art-sm' ? 20 : 64)); }
+function localArt(cls = 'art-sm') { return h('span', { class: cls + ' art-local' }, ic('phone', cls === 'art-sm' ? 20 : 64)); }
+function plArt(p, cls = 'art-sm') {
+  const ids = plIds(p);
+  if (ids.length >= 4) return h('span', { class: cls + ' art-mosaic' }, ids.slice(0, 4).map((id) => img(id)));
+  if (ids.length) return h('span', { class: cls }, img(ids[0]));
+  return h('span', { class: cls + ' art-empty' }, ic('note', cls === 'art-sm' ? 20 : 64));
+}
+
+// ---------------------------------------------------------------- widoki
+function renderMain(soft) {
+  const main = $('#main');
+  if (!main) return;
+  const keepScroll = soft ? main.scrollTop : 0;
+  const r = S.route;
+  let view;
+  if (r.name === 'search') view = viewSearch(soft);
+  else if (r.name === 'library') view = viewLibrary();
+  else if (r.name === 'all') view = viewList({ type: 'all', title: 'Wszystkie utwory', kind: 'Playlista', ids: libIds(), art: allArt('art-lg'), tint: null });
+  else if (r.name === 'local') view = viewList({ type: 'local', title: 'Na tym urządzeniu', kind: 'Pliki z urządzenia', ids: localIds(), art: localArt('art-lg') });
+  else if (r.name === 'pl') {
+    const p = S.pls.get(r.id);
+    view = p && !p.deleted ? viewList({ type: 'pl', id: p.id, title: p.name, kind: 'Playlista', ids: plIds(p), art: plArt(p, 'art-lg'), pl: p }) : viewMissing();
+  } else if (r.name === 'settings') view = viewSettings();
+  else view = viewHome();
+  main.replaceChildren(topbar(), view);
+  if (soft) main.scrollTop = keepScroll;
+  paintColors();
+  renderStatus();
+  if (r.name === 'search' && !soft) setTimeout(() => { const i = $('#q'); if (i && matchMedia('(min-width: 901px)').matches) i.focus(); }, 30);
+}
+
+function topbar() {
+  const off = !navigator.onLine;
+  return h('div', { class: 'top' },
+    h('div', { class: 'top-left' }, !['home', 'search', 'library'].includes(S.route.name) ? h('button', { class: 'iconbtn round dark', 'aria-label': 'Wstecz', onclick: () => history.length > 1 ? history.back() : go('#/') }, ic('back', 20)) : null),
+    h('div', { class: 'top-right' },
+      h('span', { class: 'status', id: 'status' }),
+      h('a', { class: 'iconbtn round dark' + (S.route.name === 'settings' ? ' on' : ''), href: ROUTES.settings, 'aria-label': 'Ustawienia', title: 'Ustawienia' }, ic('gear', 20))));
+}
+
+function renderStatus() {
+  const el = $('#status');
+  if (!el) return;
+  let content = null, cls = 'status';
+  if (!navigator.onLine) { content = [ic('offline', 16), 'Offline']; cls += ' warn'; }
+  else if (S.dl.busy) { content = [h('span', { class: 'spinner xs' }), `Pobieram ${Math.min(S.dl.done + 1, S.dl.total)} z ${S.dl.total}`]; }
+  else if (S.refreshErr) { content = [ic('offline', 16), 'Brak połączenia z biblioteką']; cls += ' warn'; }
+  else if (S.tracks.size && [...S.tracks.values()].every((m) => S.cached.has(m.id))) { content = [ic('dl', 16, 'acc'), 'Wszystko na urządzeniu']; cls += ' ok'; }
+  el.className = cls;
+  el.replaceChildren(...(content || []));
+  el.hidden = !content;
+}
+
+function greeting() {
+  const hr = new Date().getHours();
+  return hr < 5 ? 'Dobranoc' : hr < 18 ? 'Dzień dobry' : 'Dobry wieczór';
+}
+
+function viewHome() {
+  const tiles = [
+    quickTile('Wszystkie utwory', ROUTES.all, allArt('art-q'), { type: 'all' }, () => startList(libIds(), null, { type: 'all', name: 'Wszystkie utwory' })),
+    ...playlists().slice(0, 7).map((p) => quickTile(p.name, '#/p/' + encodeURIComponent(p.id), plArt(p, 'art-q'), { type: 'pl', id: p.id }, () => startList(plIds(p), null, { type: 'pl', id: p.id, name: p.name }))),
+  ];
+  const recent = libIds().slice(0, 12);
+  const genres = genreList();
+  const empty = !S.tracks.size;
+  return h('div', { class: 'view home', 'data-tint': curId || recent[0] || '', style: { '--tint': curId || recent[0] ? colorOf(curId || recent[0]) : '#2a2a2a' } },
+    h('h1', { class: 'greet' }, greeting()),
+    h('div', { class: 'quick' }, tiles),
+    empty ? emptyLib() : null,
+    recent.length ? h('section', { class: 'shelf' },
+      h('div', { class: 'shelf-head' }, h('h2', {}, 'Ostatnio dodane'), h('a', { href: ROUTES.all, class: 'more-link' }, 'Pokaż wszystko')),
+      h('div', { class: 'cards' }, recent.map((id) => card(id)))) : null,
+    genres.length > 1 ? h('section', { class: 'shelf' },
+      h('div', { class: 'shelf-head' }, h('h2', {}, 'Gatunki')),
+      h('div', { class: 'genres' }, genres.map(([g, n]) => genreTile(g, n)))) : null,
+    h('p', { class: 'foot-note' }, 'Muzyka ' + VERSION));
+}
+function emptyLib() {
+  return h('div', { class: 'empty' },
+    h('h2', {}, 'Biblioteka jest jeszcze pusta'),
+    h('p', {}, 'Wyślij Claude\'owi link do piosenki z Gemini albo dodaj plik z tego urządzenia.'),
+    h('button', { class: 'pill', onclick: () => $('#file').click() }, ic('upload', 20), 'Dodaj pliki'));
+}
+function quickTile(name, href, art, ctx, play) {
+  const playing = ctxActive(ctx) && !audio.paused;
+  return h('a', { class: 'qt', href }, art, h('span', { class: 'qt-name' }, name),
+    h('button', { class: 'qt-play js-play-ctx', 'aria-label': (playing ? 'Wstrzymaj ' : 'Odtwórz ') + name, onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (ctxActive(ctx)) toggle(); else play(); } }, ic(playing ? 'pause' : 'play', 22)));
+}
+function card(id) {
+  const m = S.tracks.get(id);
+  return h('div', { class: 'card', 'data-id': id, onclick: (e) => { if (!e.target.closest('.card-more')) { if (curId === id) toggle(); else startList(libIds(), id, { type: 'all', name: 'Wszystkie utwory' }); } } },
+    h('div', { class: 'card-art' }, img(id), h('button', { class: 'card-play', 'aria-label': 'Odtwórz ' + m.title }, ic(curId === id && !audio.paused ? 'pause' : 'play', 24))),
+    h('span', { class: 'card-title' }, m.title),
+    h('span', { class: 'card-sub' }, m.album || m.genre || fmt(m.duration)));
+}
+function genreList() {
+  const g = new Map();
+  for (const m of S.tracks.values()) if (m.genre) g.set(m.genre, (g.get(m.genre) || 0) + 1);
+  return [...g].sort((a, b) => b[1] - a[1]);
+}
+function genreTile(g, n) {
+  const [a, b] = PALETTES[hashStr(g) % PALETTES.length];
+  return h('a', { class: 'genre', href: '#/szukaj', style: { background: `linear-gradient(135deg, ${b}, ${a})` }, onclick: () => { S.query = g; } },
+    h('span', {}, g), h('small', {}, utw(n)));
+}
+
+function viewMissing() {
+  return h('div', { class: 'view' }, h('div', { class: 'empty' }, h('h2', {}, 'Tej playlisty już nie ma'), h('a', { class: 'pill', href: '#/' }, 'Wróć na główną')));
+}
+
+function viewList({ type, id, title, kind, ids, art, pl }) {
+  const total = ids.reduce((s, x) => s + ((S.tracks.get(x) || {}).duration || 0), 0);
+  const ctx = { type, id, name: title };
+  const playingHere = ctxActive(ctx) && !audio.paused;
+  const allCached = ids.length && ids.every((x) => S.cached.has(x));
+  const tintId = ids[0] || '';
+  const head = h('header', { class: 'hero' },
+    art,
+    h('div', { class: 'hero-text' },
+      h('span', { class: 'hero-kind' }, kind),
+      h('h1', { class: 'hero-title' + (title.length > 22 ? ' long' : '') }, title),
+      h('p', { class: 'hero-meta' }, h('b', {}, 'Maciej'), ' • ' + utw(ids.length) + (total ? ', ' + fmtTotal(total) : ''))));
+  const actions = h('div', { class: 'actions' },
+    h('button', { class: 'bigplay js-play' + (playingHere ? ' is-playing' : ''), 'aria-label': playingHere ? 'Wstrzymaj' : 'Odtwórz', disabled: !ids.length, onclick: () => { if (ctxActive(ctx)) toggle(); else startList(ids, null, ctx); } }, ic(playingHere ? 'pause' : 'play', 28)),
+    h('button', { class: 'iconbtn lg' + (S.shuffle ? ' acc dot' : ''), 'aria-label': 'Odtwarzanie losowe', title: 'Losowo', disabled: !ids.length, onclick: () => { if (ctxActive(ctx)) setShuffle(!S.shuffle); else startList(ids, null, ctx, { shuffle: true }); } }, ic('shuffle', 28)),
+    h('button', { class: 'iconbtn lg' + (allCached ? ' acc' : ''), 'aria-label': allCached ? 'Pobrane na urządzenie' : 'Pobierz na urządzenie', title: allCached ? 'Pobrane na urządzenie' : 'Pobierz na urządzenie', onclick: () => { S.settings.autoDl = true; saveSettings(); queueDownloads(); toast(allCached ? 'Te utwory są już na urządzeniu — zagrają bez internetu.' : 'Pobieram na urządzenie…'); } }, ic(allCached ? 'dl' : 'dlO', 28)),
+    type === 'pl' ? h('button', { class: 'iconbtn lg', 'aria-label': 'Więcej opcji playlisty', onclick: () => openPlMenu(pl) }, ic('more', 28)) : null,
+    type !== 'pl' ? h('button', { class: 'iconbtn lg', 'aria-label': 'Dodaj pliki z urządzenia', title: 'Dodaj pliki', onclick: () => $('#file').click() }, ic('upload', 26)) : null,
+    S.editPl && pl ? h('button', { class: 'pill sm', onclick: () => { S.editPl = false; renderMain(true); } }, 'Gotowe') : null);
+  const body = ids.length ? trackTable(ids, ctx, pl) : h('div', { class: 'empty' },
+    type === 'pl'
+      ? [h('h2', {}, 'Dodajmy coś do tej playlisty'), h('button', { class: 'pill', onclick: () => openAddSongs(pl) }, ic('plAdd', 20), 'Dodaj utwory')]
+      : [h('h2', {}, 'Nic tu jeszcze nie ma'), h('button', { class: 'pill', onclick: () => $('#file').click() }, ic('upload', 20), 'Dodaj pliki')]);
+  return h('div', { class: 'view list', 'data-tint': tintId, style: { '--tint': tintId ? colorOf(tintId) : '#4a3a7a' } }, head, actions, body,
+    type === 'pl' && ids.length ? h('div', { class: 'below' }, h('button', { class: 'pill ghost sm', onclick: () => openAddSongs(pl) }, ic('plAdd', 18), 'Dodaj utwory')) : null);
+}
+
+function trackTable(ids, ctx, pl) {
+  const edit = S.editPl && pl;
+  return h('div', { class: 'tt' + (edit ? ' editing' : '') },
+    h('div', { class: 'tt-head' }, h('span', { class: 'tr-n' }, '#'), h('span', {}, 'Tytuł'), h('span', { class: 'tr-album' }, 'Album'), h('span', { class: 'tr-added' }, 'Dodano'), h('span', { class: 'tr-dur' }, ic('clock', 16)), h('span', {})),
+    h('ol', { class: 'tl' }, ids.map((id, i) => trackRow(id, i, ids, ctx, pl, edit))));
+}
+function subOf(m) { return m.artist || m.album || m.genre || (m.source === 'local' ? 'Plik z urządzenia' : ''); }
+function trackRow(id, i, ids, ctx, pl, edit) {
+  const m = S.tracks.get(id);
+  const isCur = curId === id;
+  const playing = isCur && !audio.paused;
+  const row = h('li', { class: 'tr' + (isCur ? ' cur' : '') + (playing ? ' playing' : '') + (available(id) ? '' : ' off'), 'data-id': id, tabindex: 0 },
+    h('span', { class: 'tr-n' }, h('span', { class: 'num' }, i + 1), h('span', { class: 'eq', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'tr-pp' }, ic(playing ? 'pause' : 'play', 18))),
+    h('span', { class: 'tr-main' }, img(id, 'tr-art'),
+      h('span', { class: 'tr-text' }, h('span', { class: 'tr-title' }, m.title),
+        h('span', { class: 'tr-sub' }, S.cached.has(id) ? ic('dl', 14, 'dl-ic') : null, m.source === 'local' ? h('span', { class: 'badge' }, 'urządzenie') : null, subOf(m)))),
+    h('span', { class: 'tr-album' }, m.album || ''),
+    h('span', { class: 'tr-added' }, fmtDate(m.added)),
+    h('span', { class: 'tr-dur' }, fmt(m.duration)),
+    edit
+      ? h('span', { class: 'tr-edit' },
+        h('button', { class: 'iconbtn', 'aria-label': 'Wyżej', disabled: i === 0, onclick: (e) => { e.stopPropagation(); movePl(pl, i, -1); } }, ic('up', 20)),
+        h('button', { class: 'iconbtn', 'aria-label': 'Niżej', disabled: i === ids.length - 1, onclick: (e) => { e.stopPropagation(); movePl(pl, i, 1); } }, ic('dn', 20)),
+        h('button', { class: 'iconbtn', 'aria-label': 'Usuń z playlisty', onclick: (e) => { e.stopPropagation(); removeFromPl(pl, i); } }, ic('close', 20)))
+      : h('button', { class: 'iconbtn tr-more', 'aria-label': 'Więcej opcji: ' + m.title, onclick: (e) => { e.stopPropagation(); openTrackMenu(id, ctx, pl, i); } }, ic('more', 20)));
+  const activate = () => { if (edit) return; if (curId === id && ctxActive(ctx)) toggle(); else startList(ids, id, ctx); };
+  row.addEventListener('click', activate);
+  row.addEventListener('keydown', (e) => { if (e.key === 'Enter') activate(); });
+  return row;
+}
+
+function viewSearch(soft) {
+  const q = S.query.trim().toLowerCase();
+  const input = h('input', { id: 'q', type: 'search', placeholder: 'Czego chcesz posłuchać?', value: S.query, autocomplete: 'off', enterkeyhint: 'search',
+    oninput: (e) => { S.query = e.target.value; const res = $('#results'); if (res) res.replaceChildren(...searchResults()); } });
+  const box = h('div', { class: 'view search' },
+    h('label', { class: 'searchbox' }, ic('search', 22), input,
+      S.query ? h('button', { class: 'iconbtn', 'aria-label': 'Wyczyść', onclick: () => { S.query = ''; renderMain(); } }, ic('close', 20)) : null),
+    h('div', { id: 'results' }, searchResults()));
+  if (soft) setTimeout(() => { const i = $('#q'); if (i && document.activeElement !== i && S.query) { /* zostaw */ } }, 0);
+  return box;
+}
+function searchResults() {
+  const q = S.query.trim().toLowerCase();
+  if (!q) {
+    const genres = genreList();
+    return [h('h2', { class: 'sub-h' }, 'Przeglądaj wszystko'),
+      h('div', { class: 'genres big' },
+        h('a', { class: 'genre', href: ROUTES.all, style: { background: 'linear-gradient(135deg, var(--accent), #3a2a5a)' } }, h('span', {}, 'Wszystkie utwory'), h('small', {}, utw(S.tracks.size))),
+        ...playlists().map((p) => h('a', { class: 'genre', href: '#/p/' + encodeURIComponent(p.id), style: { background: `linear-gradient(135deg, ${PALETTES[hashStr(p.name) % PALETTES.length][1]}, ${PALETTES[hashStr(p.name) % PALETTES.length][0]})` } }, h('span', {}, p.name), h('small', {}, utw(plIds(p).length)))),
+        ...genres.map(([g, n]) => genreTile(g, n)))];
+  }
+  const ids = libIds().filter((id) => {
+    const m = S.tracks.get(id);
+    return [m.title, m.album, m.artist, m.genre].some((s) => s && s.toLowerCase().includes(q));
+  });
+  const pls = playlists().filter((p) => p.name.toLowerCase().includes(q));
+  const out = [];
+  if (pls.length) out.push(h('h2', { class: 'sub-h' }, 'Playlisty'), h('div', { class: 'lib-list inline' }, pls.map((p) => libTile({ type: 'pl', id: p.id, name: p.name, sub: 'Playlista • ' + utw(plIds(p).length), href: '#/p/' + encodeURIComponent(p.id), art: plArt(p) }))));
+  out.push(h('h2', { class: 'sub-h' }, 'Utwory'));
+  out.push(ids.length ? trackTable(ids, { type: 'search', name: 'Wyniki wyszukiwania' }) : h('p', { class: 'muted pad' }, 'Nic nie pasuje do „' + S.query + '”.'));
+  return out;
+}
+
+function viewLibrary() {
+  const loc = localIds();
+  return h('div', { class: 'view library' },
+    h('div', { class: 'lib-page-head' }, h('h1', {}, 'Twoja biblioteka'),
+      h('button', { class: 'iconbtn', 'aria-label': 'Utwórz playlistę lub dodaj pliki', onclick: openCreateMenu }, ic('add', 26))),
+    h('div', { class: 'lib-list big' },
+      libTile({ type: 'all', name: 'Wszystkie utwory', sub: 'Playlista • ' + utw(S.tracks.size), href: ROUTES.all, art: allArt('art-md') }),
+      loc.length ? libTile({ type: 'local', name: 'Na tym urządzeniu', sub: 'Pliki z urządzenia • ' + utw(loc.length), href: ROUTES.local, art: localArt('art-md') }) : null,
+      playlists().map((p) => libTile({ type: 'pl', id: p.id, name: p.name, sub: 'Playlista • ' + utw(plIds(p).length), href: '#/p/' + encodeURIComponent(p.id), art: plArt(p, 'art-md') })),
+      h('button', { class: 'lt add', onclick: () => newPlaylist() }, h('span', { class: 'art-md art-plus' }, ic('add', 28)), h('span', { class: 'lt-text' }, h('span', { class: 'lt-name' }, 'Nowa playlista'))),
+      h('button', { class: 'lt add', onclick: () => $('#file').click() }, h('span', { class: 'art-md art-plus' }, ic('upload', 26)), h('span', { class: 'lt-text' }, h('span', { class: 'lt-name' }, 'Dodaj pliki z urządzenia'), h('span', { class: 'lt-sub' }, 'MP3, M4A, MP4 z Gemini')))));
+}
+
+function section(title, ...kids) { return h('section', { class: 'set' }, h('h2', {}, title), ...kids); }
+function viewSettings() {
+  const libCount = [...S.tracks.values()].filter((m) => m.source === 'lib').length;
+  const cachedCount = [...S.tracks.values()].filter((m) => m.source === 'lib' && S.cached.has(m.id)).length;
+  const usage = h('span', { class: 'muted' }, '…');
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then((e) => { usage.textContent = 'Zajęte miejsce: ' + fmtMB(e.usage || 0); }).catch(() => { usage.textContent = ''; });
+  else usage.textContent = '';
+  const tokenField = h('input', { type: 'password', id: 'tok', placeholder: 'github_pat_…', autocomplete: 'off', spellcheck: false });
+  return h('div', { class: 'view settings' },
+    h('h1', { class: 'page-h' }, 'Ustawienia'),
+    section('Pobieranie na urządzenie',
+      h('p', {}, `Na tym urządzeniu: ${cachedCount} z ${utw(libCount)} z biblioteki. `, usage),
+      toggleRow('Pobieraj automatycznie wszystkie utwory', 'Muzyka gra wtedy bez internetu.', S.settings.autoDl, (v) => { S.settings.autoDl = v; saveSettings(); if (v) queueDownloads(); }),
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'pill ghost sm', onclick: () => { queueDownloads(); toast('Sprawdzam, czy wszystko jest pobrane…'); } }, 'Pobierz brakujące'),
+        h('button', { class: 'pill ghost sm', onclick: clearDownloads }, 'Usuń pobrane z tego urządzenia'))),
+    section('Kolor akcentu',
+      h('div', { class: 'swatches' }, ACCENTS.map(([key, name, hex]) => h('button', { class: 'swatch' + (S.settings.accent === key ? ' on' : ''), style: { '--c': hex }, 'aria-label': name, title: name, onclick: () => { S.settings.accent = key; saveSettings(); applyAccent(); renderMain(true); } }, h('span', {}), name)))),
+    section('Synchronizacja między urządzeniami',
+      S.token
+        ? [h('p', { class: 'ok-line' }, ic('cloud', 20, 'acc'), 'Włączona — playlisty i dodane pliki są na wszystkich Twoich urządzeniach.'),
+          toggleRow('Wysyłaj od razu dodane pliki do biblioteki', 'Inaczej zostaną tylko na tym urządzeniu.', S.settings.autoUpload, (v) => { S.settings.autoUpload = v; saveSettings(); if (v) uploadPending(); })]
+        : [h('p', {}, 'Teraz playlisty i pliki dodane w odtwarzaczu zostają tylko na tym urządzeniu. Utwory od Claude\'a są wszędzie.'),
+          h('p', { class: 'muted' }, 'Żeby to włączyć, potrzebny jest klucz GitHub do repozytorium „muzyka” (uprawnienie Contents: odczyt i zapis). Claude pomoże go utworzyć — wklej go tutaj raz, na jednym urządzeniu.'),
+          h('div', { class: 'inline-form' }, tokenField, h('button', { class: 'pill sm', onclick: () => enableSync(tokenField.value.trim()) }, 'Włącz'))]),
+    section('Hasło',
+      S.token
+        ? h('button', { class: 'pill ghost sm', onclick: changePassword }, ic('lock', 18), 'Zmień hasło')
+        : h('p', { class: 'muted' }, 'Zmiana hasła działa po włączeniu synchronizacji.')),
+    section('Aplikacja',
+      S.installPrompt ? h('button', { class: 'pill sm', onclick: async () => { S.installPrompt.prompt(); S.installPrompt = null; } }, 'Zainstaluj jako aplikację') : null,
+      h('p', { class: 'muted' }, IS_IOS
+        ? 'Na iPhonie: Safari → przycisk Udostępnij → „Do ekranu początkowego”. Wtedy odtwarzacz działa jak aplikacja i trzyma muzykę na stałe.'
+        : 'Na Androidzie: menu ⋮ w Chrome → „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”.'),
+      !S.canVolume ? h('p', { class: 'muted' }, 'Głośność na iPhonie zmieniasz przyciskami telefonu.') : null),
+    section('To urządzenie',
+      h('button', { class: 'pill ghost sm danger', onclick: () => confirmLogout() }, ic('logout', 18), 'Wyloguj z tego urządzenia')),
+    h('p', { class: 'foot-note' }, 'Muzyka ' + VERSION + ' • pliki są zaszyfrowane Twoim hasłem.'));
+}
+function toggleRow(label, sub, on, cb) {
+  const inp = h('input', { type: 'checkbox', checked: on, onchange: (e) => cb(e.target.checked) });
+  return h('label', { class: 'toggle' }, h('span', { class: 'toggle-text' }, h('span', {}, label), sub ? h('small', {}, sub) : null), inp, h('span', { class: 'switch', 'aria-hidden': 'true' }));
+}
+
+// ---------------------------------------------------------------- pasek odtwarzania
+function buildBar() {
+  const bar = $('#bar');
+  const seek = (cls) => {
+    const r = h('input', { type: 'range', class: 'range js-seek ' + cls, min: 0, max: 1000, value: 0, step: 1, 'aria-label': 'Pozycja w utworze' });
+    r.addEventListener('input', () => {
+      seeking = true;
+      const d = audio.duration || 0;
+      r.style.setProperty('--p', r.value / 10 + '%');
+      for (const el of $$('.js-cur')) el.textContent = fmt((r.value / 1000) * d);
+    });
+    r.addEventListener('change', () => { const d = audio.duration || 0; if (d) audio.currentTime = (r.value / 1000) * d; seeking = false; onTime(); });
+    return r;
+  };
+  bar.replaceChildren(
+    h('div', { class: 'np', onclick: (e) => { if (matchMedia('(max-width: 900px)').matches && !e.target.closest('button')) openFull(); } },
+      h('button', { class: 'np-artbtn', 'aria-label': 'Pokaż odtwarzacz', onclick: (e) => { e.stopPropagation(); openFull(); } }, h('img', { class: 'np-art', alt: '' })),
+      h('div', { class: 'np-text' }, h('span', { class: 'np-title' }), h('span', { class: 'np-sub' })),
+      h('button', { class: 'iconbtn np-dl', 'aria-hidden': 'true', tabindex: -1 })),
+    h('div', { class: 'ctl' },
+      h('div', { class: 'ctl-btns' },
+        h('button', { class: 'iconbtn js-shuffle', 'aria-label': 'Losowo', onclick: () => setShuffle(!S.shuffle) }, ic('shuffle', 20)),
+        h('button', { class: 'iconbtn', 'aria-label': 'Poprzedni', onclick: prev }, ic('prev', 24)),
+        h('button', { class: 'playbtn js-play js-pp', 'aria-label': 'Odtwórz', onclick: toggle }, ic('play', 22)),
+        h('button', { class: 'iconbtn', 'aria-label': 'Następny', onclick: () => next(true) }, ic('next', 24)),
+        h('button', { class: 'iconbtn js-repeat', 'aria-label': 'Powtarzanie', onclick: cycleRepeat }, ic('repeat', 20))),
+      h('div', { class: 'seekrow' }, h('span', { class: 'time js-cur' }, '0:00'), seek(''), h('span', { class: 'time js-dur' }, '0:00'))),
+    h('div', { class: 'extra' },
+      h('button', { class: 'iconbtn', 'aria-label': 'Kolejka', title: 'Kolejka', onclick: openQueue }, ic('queue', 20)),
+      S.canVolume ? volumeCtl() : h('span', { class: 'muted small' }, ''),
+      h('button', { class: 'iconbtn mini-pp js-pp', 'aria-label': 'Odtwórz', onclick: (e) => { e.stopPropagation(); toggle(); } }, ic('play', 26))),
+    h('div', { class: 'line js-line', 'aria-hidden': 'true' }));
+  renderBar();
+}
+function volumeCtl(cls = '') {
+  const r = h('input', { type: 'range', class: 'range vol js-vol', min: 0, max: 100, value: Math.round(S.settings.volume * 100), 'aria-label': 'Głośność' });
+  r.style.setProperty('--p', Math.round(S.settings.volume * 100) + '%');
+  r.addEventListener('input', () => setVolume(r.value / 100));
+  return h('span', { class: 'volbox ' + cls }, h('button', { class: 'iconbtn js-mute', 'aria-label': 'Wycisz', onclick: toggleMute }, ic('vol', 20)), r);
+}
+function renderVolume() {
+  const v = audio.muted ? 0 : S.settings.volume;
+  for (const r of $$('.js-vol')) { r.value = Math.round(v * 100); r.style.setProperty('--p', Math.round(v * 100) + '%'); }
+  for (const b of $$('.js-mute')) b.replaceChildren(ic(v === 0 ? 'mute' : v < 0.5 ? 'volLow' : 'vol', 20));
+}
+function renderBar() {
+  const bar = $('#bar');
+  if (!bar) return;
+  const m = S.tracks.get(curId);
+  bar.classList.toggle('empty', !m);
+  if (m) {
+    $('.np-art', bar).src = coverUrl(m.id);
+    $('.np-title', bar).textContent = m.title;
+    $('.np-sub', bar).textContent = subOf(m);
+    bar.dataset.tint = m.id;
+    bar.style.setProperty('--tint', colorOf(m.id));
+    const dl = $('.np-dl', bar);
+    dl.replaceChildren(S.cached.has(m.id) ? ic('dl', 16, 'acc') : '');
+  }
+  renderPlayState();
+  renderVolume();
+  onTime();
+}
+function renderPlayState() {
+  const playing = !audio.paused && !!audio.src;
+  for (const b of $$('.js-pp')) {
+    b.replaceChildren(ic(playing ? 'pause' : 'play', b.classList.contains('big') ? 34 : b.classList.contains('mini-pp') ? 26 : 22));
+    b.setAttribute('aria-label', playing ? 'Wstrzymaj' : 'Odtwórz');
+  }
+  for (const b of $$('.js-shuffle')) b.classList.toggle('acc', S.shuffle), b.classList.toggle('dot', S.shuffle);
+  for (const b of $$('.js-repeat')) {
+    b.classList.toggle('acc', S.repeat !== 'off'); b.classList.toggle('dot', S.repeat !== 'off');
+    b.replaceChildren(ic(S.repeat === 'one' ? 'repeat1' : 'repeat', b.classList.contains('lg') ? 28 : 20));
+    b.setAttribute('aria-label', S.repeat === 'off' ? 'Powtarzanie wyłączone' : S.repeat === 'all' ? 'Powtarzaj wszystko' : 'Powtarzaj ten utwór');
+  }
+  for (const row of $$('.tr')) {
+    const isCur = row.dataset.id === curId;
+    row.classList.toggle('cur', isCur);
+    row.classList.toggle('playing', isCur && playing);
+    const pp = $('.tr-pp', row);
+    if (pp) pp.replaceChildren(ic(isCur && playing ? 'pause' : 'play', 18));
+  }
+  for (const c of $$('.card')) { const p = $('.card-play', c); if (p) p.replaceChildren(ic(c.dataset.id === curId && playing ? 'pause' : 'play', 24)); }
+  const r = S.route;
+  if (['all', 'pl', 'local'].includes(r.name)) {
+    const ctx = r.name === 'pl' ? { type: 'pl', id: r.id } : { type: r.name };
+    const on = ctxActive(ctx) && playing;
+    const big = $('.bigplay');
+    if (big) { big.replaceChildren(ic(on ? 'pause' : 'play', 28)); big.classList.toggle('is-playing', on); }
+  }
+  renderSide();
+  for (const q of $$('.qt')) {
+    // odśwież ikonki szybkich kafelków
+  }
+}
+function renderNow() { renderBar(); renderFull(); }
+
+// ---------------------------------------------------------------- pełny ekran odtwarzacza
+function openFull() {
+  if (!curId) return;
+  const f = $('#full');
+  f.hidden = false;
+  document.body.classList.add('noscroll');
+  pushOverlay('full');
+  renderFull();
+}
+function closeFull() {
+  const f = $('#full');
+  if (!f || f.hidden) return;
+  f.hidden = true;
+  document.body.classList.remove('noscroll');
+}
+function renderFull() {
+  const f = $('#full');
+  if (!f || f.hidden) return;
+  const m = S.tracks.get(curId);
+  if (!m) return closeFull();
+  const seek = h('input', { type: 'range', class: 'range js-seek', min: 0, max: 1000, value: 0, 'aria-label': 'Pozycja w utworze' });
+  seek.addEventListener('input', () => { seeking = true; seek.style.setProperty('--p', seek.value / 10 + '%'); for (const el of $$('.js-cur')) el.textContent = fmt((seek.value / 1000) * (audio.duration || 0)); });
+  seek.addEventListener('change', () => { if (audio.duration) audio.currentTime = (seek.value / 1000) * audio.duration; seeking = false; onTime(); });
+  f.dataset.tint = m.id;
+  f.style.setProperty('--tint', colorOf(m.id));
+  f.replaceChildren(h('div', { class: 'full-in' },
+    h('header', { class: 'full-top' },
+      h('button', { class: 'iconbtn', 'aria-label': 'Zamknij', onclick: () => history.back() }, ic('down', 30)),
+      h('div', { class: 'full-ctx' }, h('span', {}, S.ctx && S.ctx.type === 'pl' ? 'Odtwarzanie z playlisty' : 'Odtwarzanie z biblioteki'), h('b', {}, (S.ctx && S.ctx.name) || 'Wszystkie utwory')),
+      h('button', { class: 'iconbtn', 'aria-label': 'Więcej opcji', onclick: () => openTrackMenu(m.id, S.ctx) }, ic('more', 26))),
+    h('div', { class: 'full-art' }, h('img', { src: coverUrl(m.id), alt: '' })),
+    h('div', { class: 'full-meta' },
+      h('div', {}, h('h2', { class: 'full-title' }, m.title), h('p', { class: 'full-sub' }, subOf(m))),
+      S.cached.has(m.id) ? h('span', { class: 'full-dl', title: 'Na urządzeniu' }, ic('dl', 22, 'acc')) : null),
+    h('div', { class: 'full-seek' }, seek, h('div', { class: 'times' }, h('span', { class: 'js-cur' }, '0:00'), h('span', { class: 'js-dur' }, '0:00'))),
+    h('div', { class: 'full-btns' },
+      h('button', { class: 'iconbtn lg js-shuffle', 'aria-label': 'Losowo', onclick: () => setShuffle(!S.shuffle) }, ic('shuffle', 28)),
+      h('button', { class: 'iconbtn xl', 'aria-label': 'Poprzedni', onclick: prev }, ic('prev', 40)),
+      h('button', { class: 'playbtn big js-play js-pp', 'aria-label': 'Odtwórz', onclick: toggle }, ic('play', 34)),
+      h('button', { class: 'iconbtn xl', 'aria-label': 'Następny', onclick: () => next(true) }, ic('next', 40)),
+      h('button', { class: 'iconbtn lg js-repeat', 'aria-label': 'Powtarzanie', onclick: cycleRepeat }, ic('repeat', 28))),
+    h('div', { class: 'full-foot' },
+      S.canVolume ? volumeCtl('wide') : h('span', { class: 'muted small' }, 'Głośność: przyciski telefonu'),
+      h('button', { class: 'iconbtn', 'aria-label': 'Kolejka', onclick: openQueue }, ic('queue', 24)))));
+  renderPlayState();
+  renderVolume();
+  onTime();
+}
+
+// ---------------------------------------------------------------- nakładki (arkusze) i historia
+function pushOverlay(kind) {
+  S.overlays.push(kind);
+  history.pushState({ overlay: kind }, '');
+}
+function onPop() {
+  const top = S.overlays.pop();
+  if (top === 'full') return closeFull();
+  if (top === 'sheet') return closeSheet(true);
+  if (S.priv && !S.pendingCode) route();
+}
+function sheet(title, body, { wide = false } = {}) {
+  const wrap = $('#sheet');
+  wrap.hidden = false;
+  wrap.replaceChildren(h('div', { class: 'scrim', onclick: () => history.back() }),
+    h('div', { class: 'sheet' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title || 'Opcje' },
+      h('div', { class: 'grab', 'aria-hidden': 'true' }),
+      title ? h('h3', { class: 'sheet-title' }, title) : null,
+      body));
+  if (S.overlays[S.overlays.length - 1] !== 'sheet') pushOverlay('sheet');
+  const first = wrap.querySelector('input, button.act');
+  if (first && first.tagName === 'INPUT') setTimeout(() => first.focus(), 60);
+}
+function closeSheet(fromPop) {
+  const wrap = $('#sheet');
+  if (!wrap || wrap.hidden) return;
+  wrap.hidden = true;
+  wrap.replaceChildren();
+  if (!fromPop && S.overlays[S.overlays.length - 1] === 'sheet') history.back();
+}
+function act(icon, label, fn, cls = '') {
+  return h('button', { class: 'act ' + cls, onclick: async () => { closeSheet(); await sleep(30); fn(); } }, ic(icon, 22), h('span', {}, label));
+}
+function trackHead(id) {
+  const m = S.tracks.get(id);
+  return h('div', { class: 'sheet-track' }, img(id, 'st-art'), h('div', {}, h('b', {}, m.title), h('span', {}, subOf(m))));
+}
+function openTrackMenu(id, ctx, pl, index) {
+  const m = S.tracks.get(id);
+  if (!m) return;
+  const isLib = m.source === 'lib';
+  sheet(null, h('div', { class: 'acts' },
+    trackHead(id),
+    act('plAdd', 'Dodaj do playlisty', () => openAddToPl(id)),
+    pl ? act('close', 'Usuń z tej playlisty', () => removeFromPl(pl, index)) : null,
+    act('playNext', 'Zagraj jako następny', () => playNext(id)),
+    act('queue', 'Dodaj do kolejki', () => addToQueue(id)),
+    (!isLib || S.token) ? act('edit', 'Zmień nazwę', () => renameTrack(id)) : null,
+    !isLib && S.token ? act('upload', 'Wyślij do biblioteki (wszystkie urządzenia)', () => uploadTrack(id).catch((e) => toast('Nie udało się wysłać: ' + e.message))) : null,
+    act('save', 'Zapisz plik na urządzeniu', () => saveFile(id)),
+    (!isLib || S.token) ? act('trash', isLib ? 'Usuń z biblioteki' : 'Usuń z tego urządzenia', () => deleteTrack(id), 'danger') : null,
+    isLib && !S.token ? h('p', { class: 'sheet-note' }, 'Zmiana nazwy i usuwanie utworów z biblioteki działają po włączeniu synchronizacji (Ustawienia).') : null));
+}
+function openCreateMenu() {
+  sheet('Utwórz', h('div', { class: 'acts' },
+    act('plAdd', 'Nowa playlista', () => newPlaylist()),
+    act('upload', 'Dodaj pliki z urządzenia (MP3, M4A, MP4)', () => $('#file').click())));
+}
+function openPlMenu(pl) {
+  sheet(pl.name, h('div', { class: 'acts' },
+    act('plAdd', 'Dodaj utwory', () => openAddSongs(pl)),
+    act('edit', 'Zmień nazwę', () => renamePl(pl)),
+    plIds(pl).length > 1 ? act('up', 'Zmień kolejność / usuń utwory', () => { S.editPl = true; renderMain(true); }) : null,
+    act('trash', 'Usuń playlistę', () => deletePl(pl), 'danger')));
+}
+function promptSheet(title, value, okLabel, cb) {
+  const inp = h('input', { type: 'text', value: value || '', maxlength: 80, class: 'text', enterkeyhint: 'done' });
+  const form = h('form', { class: 'prompt', onsubmit: (e) => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; closeSheet(); cb(v); } },
+    inp, h('div', { class: 'row-btns end' }, h('button', { type: 'button', class: 'pill ghost sm', onclick: () => closeSheet() }, 'Anuluj'), h('button', { type: 'submit', class: 'pill sm' }, okLabel)));
+  sheet(title, form);
+  setTimeout(() => { inp.focus(); inp.select(); }, 80);
+}
+function confirmSheet(title, text, okLabel, cb) {
+  sheet(title, h('div', { class: 'prompt' }, h('p', {}, text),
+    h('div', { class: 'row-btns end' }, h('button', { class: 'pill ghost sm', onclick: () => closeSheet() }, 'Anuluj'),
+      h('button', { class: 'pill sm danger-fill', onclick: () => { closeSheet(); cb(); } }, okLabel))));
+}
+function openQueue() {
+  const rest = S.queue.slice(S.qi + 1);
+  const m = S.tracks.get(curId);
+  const row = (id, i) => h('button', { class: 'q-row', onclick: () => { closeSheet(); playAt(S.qi + 1 + i); } }, img(id, 'st-art'), h('span', {}, h('b', {}, S.tracks.get(id).title), h('small', {}, subOf(S.tracks.get(id)))));
+  sheet('Kolejka', h('div', { class: 'queue' },
+    m ? [h('h4', {}, 'Teraz gra'), h('div', { class: 'q-row cur' }, img(curId, 'st-art'), h('span', {}, h('b', {}, m.title), h('small', {}, subOf(m))))] : h('p', { class: 'muted' }, 'Nic teraz nie gra.'),
+    rest.length ? [h('h4', {}, 'Następne' + (S.ctx ? ' z: ' + S.ctx.name : '')), ...rest.slice(0, 60).map(row)] : null), { wide: true });
+}
+
+// ---------------------------------------------------------------- playlisty
+async function savePl(pl, { quiet } = {}) {
+  pl.updated = Date.now();
+  pl.dirty = true;
+  S.pls.set(pl.id, pl);
+  await DB.put('pl', pl);
+  if (!quiet) renderAll();
+  pushSoon();
+}
+function newPlaylist(withTrack) {
+  promptSheet('Nowa playlista', 'Moja playlista nr ' + (playlists().length + 1), 'Utwórz', async (name) => {
+    const pl = { id: newPlId(), name, tracks: withTrack ? [withTrack] : [], created: Date.now() };
+    await savePl(pl);
+    toast(withTrack ? 'Dodano do „' + name + '”' : 'Utworzono „' + name + '”');
+    if (!withTrack) go('#/p/' + encodeURIComponent(pl.id));
+  });
+}
+function openAddToPl(id) {
+  const list = playlists();
+  sheet('Dodaj do playlisty', h('div', { class: 'acts' },
+    h('button', { class: 'act', onclick: () => { closeSheet(); setTimeout(() => newPlaylist(id), 60); } }, ic('add', 22), h('span', {}, 'Nowa playlista')),
+    list.map((p) => h('button', { class: 'act pl-pick', onclick: async () => {
+      closeSheet();
+      if (p.tracks.includes(id)) return toast('Ten utwór już jest w „' + p.name + '”');
+      p.tracks.push(id); await savePl(p); toast('Dodano do „' + p.name + '”');
+    } }, plArt(p), h('span', {}, p.name, h('small', {}, utw(plIds(p).length)))))));
+}
+function openAddSongs(pl) {
+  const chosen = new Set();
+  const all = libIds().filter((id) => !pl.tracks.includes(id));
+  if (!all.length) return toast('Wszystkie utwory już są w tej playliście.');
+  const btn = h('button', { class: 'pill sm', disabled: true, onclick: async () => {
+    closeSheet();
+    pl.tracks.push(...all.filter((id) => chosen.has(id)));
+    await savePl(pl);
+    toast('Dodano ' + utw(chosen.size));
+  } }, 'Dodaj');
+  const rows = all.map((id) => {
+    const m = S.tracks.get(id);
+    const cb = h('input', { type: 'checkbox', onchange: (e) => { e.target.checked ? chosen.add(id) : chosen.delete(id); btn.disabled = !chosen.size; btn.textContent = chosen.size ? 'Dodaj (' + chosen.size + ')' : 'Dodaj'; } });
+    return h('label', { class: 'pick' }, img(id, 'st-art'), h('span', {}, h('b', {}, m.title), h('small', {}, subOf(m))), cb, h('span', { class: 'tick', 'aria-hidden': 'true' }, ic('check', 16)));
+  });
+  sheet('Dodaj do „' + pl.name + '”', h('div', { class: 'picker' }, h('div', { class: 'pick-list' }, rows), h('div', { class: 'row-btns end sticky' }, h('button', { class: 'pill ghost sm', onclick: () => closeSheet() }, 'Anuluj'), btn)), { wide: true });
+}
+function renamePl(pl) { promptSheet('Nazwa playlisty', pl.name, 'Zapisz', async (name) => { pl.name = name; await savePl(pl); }); }
+function deletePl(pl) {
+  confirmSheet('Usunąć playlistę?', '„' + pl.name + '” zniknie ze wszystkich urządzeń. Utwory zostaną w bibliotece.', 'Usuń', async () => {
+    if (pl.synced) { pl.deleted = true; pl.updated = Date.now(); await DB.put('pl', pl); pushSoon(); }
+    else { await DB.del('pl', pl.id); S.pls.delete(pl.id); }
+    if (S.ctx && S.ctx.id === pl.id) S.ctx = { type: 'all', name: 'Wszystkie utwory' };
+    go('#/biblioteka');
+    renderAll();
+    toast('Usunięto playlistę');
+  });
+}
+async function movePl(pl, i, dir) {
+  const ids = plIds(pl);
+  const j = i + dir;
+  if (j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  pl.tracks = ids;
+  await savePl(pl);
+}
+async function removeFromPl(pl, i) {
+  const ids = plIds(pl);
+  const [gone] = ids.splice(i, 1);
+  pl.tracks = ids;
+  await savePl(pl);
+  const m = S.tracks.get(gone);
+  toast('Usunięto' + (m ? ' „' + m.title + '”' : '') + ' z playlisty');
+}
+
+// ---------------------------------------------------------------- utwory: zmiana nazwy, usuwanie, zapis, wysyłka
+function renameTrack(id) {
+  const m = S.tracks.get(id);
+  promptSheet('Nazwa utworu', m.title, 'Zapisz', async (title) => {
+    if (m.source === 'lib') {
+      if (!S.token) return toast('Włącz synchronizację, żeby zmieniać nazwy w bibliotece.');
+      const meta = { ...m, title, u: Date.now() };
+      const clean = metaPublic(meta);
+      try {
+        await commitFiles([{ path: `data/t/${id}.m`, data: await K.sealJSON(clean, S.pub) }], (idx) => {
+          const t = idx.tracks.find((x) => x.id === id); if (t) t.u = meta.u; return idx;
+        }, 'Zmiana nazwy utworu');
+      } catch (e) { return toast('Nie udało się zapisać: ' + e.message); }
+      Object.assign(m, { title, u: meta.u });
+    } else m.title = title;
+    await DB.put('meta', m);
+    if (curId === id) updateMediaSession(m);
+    renderAll();
+  });
+}
+function metaPublic(m) {
+  const { id, source, ...rest } = m;
+  return rest;
+}
+function deleteTrack(id) {
+  const m = S.tracks.get(id);
+  const isLib = m.source === 'lib';
+  confirmSheet(isLib ? 'Usunąć z biblioteki?' : 'Usunąć z urządzenia?',
+    isLib ? '„' + m.title + '” zniknie ze wszystkich urządzeń i playlist.' : '„' + m.title + '” zniknie z tego urządzenia.',
+    'Usuń', async () => {
+      if (isLib) {
+        try {
+          const files = [{ path: `data/t/${id}.a` }, { path: `data/t/${id}.m` }];
+          if (m.cover) files.push({ path: `data/t/${id}.c` });
+          await commitFiles(files, (idx) => { idx.tracks = idx.tracks.filter((t) => t.id !== id); return idx; }, 'Usunięto utwór');
+        } catch (e) { return toast('Nie udało się usunąć: ' + e.message); }
+      }
+      if (curId === id) { audio.pause(); }
+      for (const p of S.pls.values()) if (p.tracks.includes(id)) { p.tracks = p.tracks.filter((x) => x !== id); await savePl(p, { quiet: true }); }
+      S.queue = S.queue.filter((x) => x !== id); S.order = S.order.filter((x) => x !== id);
+      if (curId === id) { curId = S.queue[S.qi] || null; if (curId) playAt(S.qi, { autoplay: false }); else { audio.removeAttribute('src'); audio.load(); } }
+      await forgetTrack(id);
+      saveState();
+      renderAll();
+      toast('Usunięto „' + m.title + '”');
+    });
+}
+async function saveFile(id) {
+  const m = S.tracks.get(id);
+  let blob = await getBlob('audio', id);
+  if (!blob) { try { blob = await fetchAudio(id); } catch (e) { return toast('Nie udało się pobrać: ' + e.message); } }
+  const ext = m.ext || (/mpeg/.test(m.mime) ? 'mp3' : 'm4a');
+  const a = h('a', { href: URL.createObjectURL(blob), download: m.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.' + ext });
+  document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+}
+const uploading = new Set();
+async function uploadTrack(id) {
+  if (!S.token) throw new Error('synchronizacja jest wyłączona');
+  if (uploading.has(id)) return;
+  const m = S.tracks.get(id);
+  if (!m || m.source !== 'local') return;
+  uploading.add(id);
+  toast('Wysyłam „' + m.title + '” do biblioteki…');
+  try {
+    const blob = await getBlob('audio', id);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const cover = await getBlob('cover', id);
+    const meta = { ...metaPublic(m), u: Date.now() };
+    const files = [
+      { path: `data/t/${id}.a`, data: await K.seal(bytes, S.pub) },
+      { path: `data/t/${id}.m`, data: await K.sealJSON(meta, S.pub) },
+    ];
+    if (cover) files.push({ path: `data/t/${id}.c`, data: await K.seal(new Uint8Array(await cover.arrayBuffer()), S.pub) });
+    const hh = K.hex((await K.sha256(bytes)).slice(0, 8));
+    await commitFiles(files, (idx) => { if (!idx.tracks.some((t) => t.id === id)) idx.tracks.push({ id, h: hh, added: m.added, u: meta.u }); return idx; }, 'Dodano utwór: ' + m.title.slice(0, 60));
+    m.source = 'lib'; m.u = meta.u;
+    await DB.put('meta', m);
+    toast('„' + m.title + '” jest już na wszystkich urządzeniach.');
+    renderAll();
+  } finally { uploading.delete(id); }
+}
+async function uploadPending() {
+  if (!S.token || !S.settings.autoUpload || !navigator.onLine) return;
+  for (const m of [...S.tracks.values()].filter((x) => x.source === 'local')) {
+    try { await uploadTrack(m.id); } catch (e) { console.warn('upload', e); toast('Nie udało się wysłać „' + m.title + '”: ' + e.message); break; }
+  }
+}
+
+// ---------------------------------------------------------------- import plików z urządzenia
+async function importFiles(files) {
+  files = files.filter((f) => /^(audio|video)\//.test(f.type) || /\.(mp3|m4a|mp4|aac|wav|ogg|opus|flac)$/i.test(f.name));
+  if (!files.length) return toast('To nie wygląda na plik muzyczny.');
+  const added = [];
+  toast(files.length > 1 ? 'Dodaję ' + utw(files.length) + '…' : 'Dodaję „' + files[0].name + '”…');
+  for (const f of files) {
+    try {
+      const id = newId();
+      const buf = new Uint8Array(await f.arrayBuffer());
+      const tags = readTags(buf) || {};
+      const isVideo = /^video\//.test(f.type) || /\.mp4$/i.test(f.name);
+      const mime = /mpeg|mp3/.test(f.type) || /\.mp3$/i.test(f.name) ? 'audio/mpeg' : (f.type && f.type.startsWith('audio/') ? f.type : /\.(m4a|mp4|aac)$/i.test(f.name) ? 'audio/mp4' : (f.type || 'audio/mpeg'));
+      const blob = new Blob([buf], { type: mime });
+      const duration = await probeDuration(blob);
+      let cover = tags.cover || null;
+      if (!cover && isVideo) cover = await videoFrame(f).catch(() => null);
+      const meta = {
+        id, title: tags.title || cleanName(f.name), artist: tags.artist || '', album: tags.album || '', genre: tags.genre || '',
+        duration, mime, ext: (f.name.match(/\.([a-z0-9]+)$/i) || [, 'mp3'])[1].toLowerCase().replace('mp4', 'm4a'),
+        size: blob.size, cover: cover ? cover.type || 'image/jpeg' : null, added: new Date().toISOString(), u: Date.now(), source: 'local',
+      };
+      await putBlob('audio', id, blob);
+      if (cover) { await putBlob('cover', id, cover); await loadCover(id); }
+      await DB.put('meta', meta);
+      S.tracks.set(id, meta); S.cached.add(id);
+      added.push(id);
+    } catch (e) { console.warn(e); toast('Nie udało się dodać „' + f.name + '”: ' + e.message); }
+  }
+  if (!added.length) return;
+  renderAll();
+  toast(added.length > 1 ? 'Dodano ' + utw(added.length) : 'Dodano „' + S.tracks.get(added[0]).title + '”');
+  if (S.route.name !== 'local' && S.route.name !== 'all') go(ROUTES.all);
+  if (!curId) startList(libIds(), added[0], { type: 'all', name: 'Wszystkie utwory' });
+  if (S.token && S.settings.autoUpload) uploadPending();
+}
+function cleanName(n) { return n.replace(/\.[a-z0-9]+$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()); }
+function probeDuration(blob) {
+  return new Promise((res) => {
+    const a = new Audio();
+    const url = URL.createObjectURL(blob);
+    const done = (d) => { URL.revokeObjectURL(url); res(isFinite(d) ? d : 0); };
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => done(a.duration);
+    a.onerror = () => done(0);
+    setTimeout(() => done(a.duration || 0), 8000);
+    a.src = url;
+  });
+}
+function videoFrame(file) {
+  return new Promise((res, rej) => {
+    const v = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    const fail = (e) => { URL.revokeObjectURL(url); rej(e || new Error('frame')); };
+    v.onerror = () => fail();
+    v.onloadedmetadata = () => { v.currentTime = Math.min(20, (v.duration || 2) / 3); };
+    v.onseeked = () => {
+      try {
+        const s = Math.min(720, v.videoWidth || 720);
+        const c = document.createElement('canvas'); c.width = c.height = s;
+        const side = Math.min(v.videoWidth, v.videoHeight);
+        c.getContext('2d').drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, s, s);
+        c.toBlob((b) => { URL.revokeObjectURL(url); b ? res(b) : rej(new Error('frame')); }, 'image/jpeg', 0.86);
+      } catch (e) { fail(e); }
+    };
+    setTimeout(() => fail(new Error('timeout')), 12000);
+    v.src = url;
+  });
+}
+// Tagi ID3v2 (MP3) i MP4/M4A (iTunes) — tytuł, wykonawca, album, gatunek, okładka.
+function readTags(u) {
+  try {
+    if (u[0] === 0x49 && u[1] === 0x44 && u[2] === 0x33) return id3(u);
+    if (String.fromCharCode(u[4], u[5], u[6], u[7]) === 'ftyp') return mp4tags(u);
+  } catch (e) { console.warn('tags', e); }
+  return null;
+}
+function id3(u) {
+  const ver = u[3];
+  const ss = (o) => (u[o] << 21) | (u[o + 1] << 14) | (u[o + 2] << 7) | u[o + 3];
+  const end = 10 + ss(6);
+  let o = 10;
+  if (u[5] & 0x40) o += ver === 4 ? ss(10) : ((u[10] << 24) | (u[11] << 16) | (u[12] << 8) | u[13]) + 4;
+  const out = {};
+  const text = (b) => {
+    const enc = b[0], d = b.subarray(1);
+    let s = enc === 0 ? Array.from(d, (c) => String.fromCharCode(c)).join('') : enc === 3 ? new TextDecoder('utf-8').decode(d) : new TextDecoder(enc === 2 ? 'utf-16be' : 'utf-16').decode(d);
+    return s.replace(/\u0000+$/g, '').replace(/^\uFEFF/, '').split('\u0000')[0].trim();
+  };
+  while (o + 10 < end) {
+    const id = String.fromCharCode(u[o], u[o + 1], u[o + 2], u[o + 3]);
+    if (!/^[A-Z0-9]{4}$/.test(id)) break;
+    const size = ver === 4 ? ss(o + 4) : (u[o + 4] << 24) | (u[o + 5] << 16) | (u[o + 6] << 8) | u[o + 7];
+    const b = u.subarray(o + 10, o + 10 + size);
+    if (id === 'TIT2') out.title = text(b);
+    else if (id === 'TPE1') out.artist = text(b);
+    else if (id === 'TALB') out.album = text(b);
+    else if (id === 'TCON') out.genre = text(b).replace(/^\(\d+\)/, '');
+    else if (id === 'APIC' && !out.cover) {
+      const enc = b[0];
+      let p = 1;
+      let mime = '';
+      while (b[p]) mime += String.fromCharCode(b[p++]);
+      p += 2;
+      if (enc === 1 || enc === 2) { while (p + 1 < b.length && !(b[p] === 0 && b[p + 1] === 0)) p += 2; p += 2; }
+      else { while (p < b.length && b[p]) p++; p++; }
+      out.cover = new Blob([b.slice(p)], { type: mime && mime.includes('/') ? mime : 'image/jpeg' });
+    }
+    o += 10 + size;
+  }
+  return out;
+}
+function mp4tags(u) {
+  const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+  const out = {};
+  const walk = (s, e, path) => {
+    let o = s;
+    while (o + 8 <= e) {
+      let size = dv.getUint32(o);
+      const type = String.fromCharCode(u[o + 4], u[o + 5], u[o + 6], u[o + 7]);
+      let hdr = 8;
+      if (size === 1) { size = Number(dv.getBigUint64(o + 8)); hdr = 16; }
+      if (size === 0) size = e - o;
+      if (size < 8 || o + size > e) break;
+      const cs = o + hdr, ce = o + size;
+      if (type === 'moov' || type === 'udta' || type === 'ilst') walk(cs, ce, path + '/' + type);
+      else if (type === 'meta') walk(cs + 4, ce, path + '/meta');
+      else if (path.endsWith('/ilst')) {
+        let p = cs;
+        while (p + 16 <= ce) {
+          const ds = dv.getUint32(p), dt = String.fromCharCode(u[p + 4], u[p + 5], u[p + 6], u[p + 7]);
+          if (dt === 'data') {
+            const kind = dv.getUint32(p + 8) & 0xffffff, val = u.subarray(p + 16, p + ds);
+            const str = () => new TextDecoder().decode(val).trim();
+            if (type === '\u00a9nam') out.title = str();
+            else if (type === '\u00a9ART') out.artist = str();
+            else if (type === '\u00a9alb') out.album = str();
+            else if (type === '\u00a9gen') out.genre = str();
+            else if (type === 'covr' && !out.cover) out.cover = new Blob([val.slice()], { type: kind === 14 ? 'image/png' : 'image/jpeg' });
+          }
+          if (ds < 8) break;
+          p += ds;
+        }
+      }
+      o += size;
+    }
+  };
+  walk(0, u.length, '');
+  return out;
+}
+
+// ---------------------------------------------------------------- ustawienia: synchronizacja, hasło, wylogowanie
+async function enableSync(token) {
+  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(token)) return toast('To nie wygląda na klucz GitHub (zaczyna się od github_pat_).');
+  toast('Sprawdzam klucz…');
+  try {
+    const r = await gh('GET', rp(''), null, { token });
+    const repo = await r.json();
+    if (repo.permissions && repo.permissions.push === false) throw new Error('klucz nie ma prawa zapisu');
+    S.token = token;
+    await commitFiles([{ path: 'data/sync.enc', data: await K.sealJSON({ token, at: new Date().toISOString() }, S.pub) }], null, 'Włączono synchronizację');
+    await DB.put('kv', token, 'token');
+    toast('Synchronizacja włączona.');
+    for (const p of S.pls.values()) if (!p.synced) p.dirty = true;
+    renderMain(true);
+    refresh();
+  } catch (e) {
+    S.token = null;
+    toast('Klucz nie działa: ' + e.message);
+  }
+}
+function changePassword() {
+  const err = h('p', { class: 'gate-err' });
+  const f = h('form', { class: 'prompt', onsubmit: async (e) => {
+    e.preventDefault();
+    const old = $('#pwo').value, a = $('#pwn').value, b = $('#pwr').value;
+    if (a.length < 6) { err.textContent = 'Nowe hasło: co najmniej 6 znaków.'; return; }
+    if (a !== b) { err.textContent = 'Nowe hasła się różnią.'; return; }
+    err.textContent = 'Zapisuję…';
+    try {
+      const { d, pub } = await K.unlock(S.keyinfo, old);
+      const ki = await K.rewrap(d, pub, a);
+      await commitFiles([{ path: 'data/keyinfo.json', data: new TextEncoder().encode(JSON.stringify(ki, null, 1)) }], null, 'Zmiana hasła');
+      S.keyinfo = ki; await DB.put('kv', ki, 'keyinfo');
+      closeSheet();
+      toast('Hasło zmienione. Inne zalogowane urządzenia działają dalej.');
+    } catch (e2) {
+      err.textContent = /OperationError|decrypt/i.test(String(e2.name) + e2.message) ? 'Obecne hasło się nie zgadza.' : 'Nie udało się: ' + e2.message;
+    }
+  } },
+    pwField('pwo', 'Obecne hasło', 'current-password'), pwField('pwn', 'Nowe hasło', 'new-password'), pwField('pwr', 'Powtórz nowe hasło', 'new-password'),
+    err, h('div', { class: 'row-btns end' }, h('button', { type: 'button', class: 'pill ghost sm', onclick: () => closeSheet() }, 'Anuluj'), h('button', { type: 'submit', class: 'pill sm' }, 'Zmień hasło')));
+  sheet('Zmień hasło', f);
+}
+function confirmLogout() {
+  const unsynced = localIds().length + [...S.pls.values()].filter((p) => p.dirty && !p.deleted).length;
+  confirmSheet('Wylogować to urządzenie?',
+    'Z tego urządzenia znikną pobrane utwory i zapamiętane hasło.' + (unsynced && !S.token ? ' Uwaga: playlisty i pliki dodane tylko tutaj też znikną.' : ''),
+    'Wyloguj', () => logout());
+}
+async function logout(msg) {
+  audio.pause();
+  audio.removeAttribute('src');
+  curId = null; S.priv = null; S.token = null; S.queue = []; S.order = [];
+  await wipeLocal();
+  document.removeEventListener('keydown', onKey);
+  showGate(msg);
+}
+function clearDownloads() {
+  confirmSheet('Usunąć pobrane utwory?', 'Utwory z biblioteki znikną z pamięci tego urządzenia (zostaną na serwerze). Pliki dodane tylko tutaj zostają.', 'Usuń', async () => {
+    S.settings.autoDl = false; saveSettings();
+    for (const m of S.tracks.values()) if (m.source === 'lib' && S.cached.has(m.id) && m.id !== curId) { await DB.del('audio', m.id); S.cached.delete(m.id); }
+    renderAll();
+    toast('Usunięto pobrane utwory. Automatyczne pobieranie wyłączone.');
+  });
+}
+
+// ---------------------------------------------------------------- komunikaty i klawiatura
+function toast(text) {
+  const box = $('#toasts');
+  if (!box) return;
+  const t = h('div', { class: 'toast' }, text);
+  box.append(t);
+  setTimeout(() => t.classList.add('out'), 3600);
+  setTimeout(() => t.remove(), 4000);
+}
+function onKey(e) {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.key === 'ArrowRight' && e.shiftKey) next(true);
+  else if (e.key === 'ArrowLeft' && e.shiftKey) prev();
+  else if (e.key === 'ArrowRight') { audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 10); onTime(); }
+  else if (e.key === 'ArrowLeft') { audio.currentTime = Math.max(0, audio.currentTime - 10); onTime(); }
+  else if (e.key === 'Escape') { if (!$('#sheet').hidden || !$('#full').hidden) history.back(); }
+}
+
+// do testów
+window.__mzk = { S, K, version: VERSION };
