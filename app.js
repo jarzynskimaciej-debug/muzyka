@@ -1,6 +1,6 @@
-import * as K from './crypto.js?v=1.0.2';
+import * as K from './crypto.js?v=1.0.3';
 
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -259,7 +259,7 @@ async function readIndex() {
   }
   return normIndex(await getPages('index.json', { fresh: true }));
 }
-function normIndex(i) { i = i || {}; return { v: 1, tracks: i.tracks || [], playlists: i.playlists || [] }; }
+function normIndex(i) { i = i || {}; return { v: 1, tracks: i.tracks || [], playlists: i.playlists || [], queue: i.queue || [] }; }
 async function readData(path, { fresh = false } = {}) {
   let err = null;
   try { const u = await getPages(path, { fresh, bin: true }); if (u) return u; } catch (e) { err = e; }
@@ -302,7 +302,7 @@ async function useKey(saved) {
 }
 async function wipeLocal() {
   for (const s of ['meta', 'audio', 'cover', 'pl']) await DB.clear(s);
-  for (const k of ['key', 'pending', 'keyinfo']) await DB.del('kv', k);
+  for (const k of ['key', 'pending', 'keyinfo', 'qdone']) await DB.del('kv', k);
   try { sessionStorage.removeItem('mzk.key'); localStorage.removeItem('mzk.player'); } catch {}
   for (const u of S.covers.values()) URL.revokeObjectURL(u);
   S.covers.clear(); S.colors.clear(); S.tracks.clear(); S.pls.clear(); S.cached.clear();
@@ -626,6 +626,7 @@ async function doRefresh() {
     const idx = await readIndex();
     await syncTracks(idx);
     await syncPlaylists(idx);
+    await applyQueue(idx);
     S.lastRefresh = Date.now();
   } catch (e) {
     console.warn('refresh', e);
@@ -658,6 +659,36 @@ async function syncTracks(idx) {
   for (const [id, m] of [...S.tracks]) {
     if (m.source === 'lib' && !remote.has(id)) await forgetTrack(id);
   }
+}
+
+// Zlecenia od Claude'a (np. „dodaj utwór do playlisty Rock and Roll”) — zaszyfrowane pliki data/q/*.q.
+// Każde urządzenie wykonuje je raz na swoich playlistach; brakującą playlistę zakłada.
+const normName = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/&|['’]n['’]|\bn\b/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+async function applyQueue(idx) {
+  if (!idx.queue.length) return;
+  const done = new Set((await DB.get('kv', 'qdone')) || []);
+  const before = done.size;
+  for (const q of idx.queue) {
+    if (done.has(q.id)) continue;
+    try {
+      const enc = await readData(`q/${q.id}.q`);
+      if (!enc) continue;
+      const op = await K.openJSON(enc, S.priv, S.pub);
+      if (op.op === 'add' && op.playlist && op.track) {
+        if (!S.tracks.has(op.track)) continue; // utwór jeszcze się nie wczytał — spróbuje następnym razem
+        let pl = playlists().find((p) => normName(p.name) === normName(op.playlist));
+        if (!pl) pl = { id: newPlId(), name: op.playlist, tracks: [], created: Date.now() };
+        if (!pl.tracks.includes(op.track)) {
+          pl.tracks.push(op.track);
+          await savePl(pl, { quiet: true });
+          toast('Dodano „' + S.tracks.get(op.track).title + '” do playlisty „' + pl.name + '”');
+        }
+      }
+      done.add(q.id);
+    } catch (e) { console.warn('queue', q.id, e); }
+  }
+  if (done.size !== before) await DB.put('kv', [...done], 'qdone');
 }
 
 async function syncPlaylists(idx) {

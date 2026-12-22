@@ -4,7 +4,7 @@
 //
 // Użycie:
 //   node tools/dodaj.mjs <plik.mp4|m4a|mp3|wav> [--title "…"] [--album "…"] [--genre "…"] [--artist "…"]
-//                        [--cover okladka.jpg] [--frame 20] [--added 2026-12-21T10:00:00Z] [--force]
+//                        [--cover okladka.jpg] [--frame 20] [--added 2026-12-21T10:00:00Z] [--playlist "Nazwa"] [--force]
 // Potrzebne: node 20+, ffmpeg i ffprobe w PATH.
 
 import { execFileSync } from 'node:child_process';
@@ -13,6 +13,7 @@ import { join, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as K from '../crypto.js';
+import { queueAdd } from './do-playlisty.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -98,7 +99,8 @@ try {
   if (coverPath) writeFileSync(join(ROOT, `data/t/${id}.c`), await K.seal(new Uint8Array(readFileSync(coverPath)), pub));
   idx.tracks.push({ id, h, added: meta.added, u: meta.u });
   writeFileSync(idxPath, JSON.stringify(idx, null, 1) + '\n');
-  console.log(JSON.stringify({ id, title: meta.title, album: meta.album, genre: meta.genre, duration: meta.duration, mime, audioKB: Math.round(audio.length / 1024), cover: !!coverPath }));
+  if (opt.playlist) await queueAdd(opt.playlist, [id]);
+  console.log(JSON.stringify({ id, title: meta.title, album: meta.album, genre: meta.genre, duration: meta.duration, mime, audioKB: Math.round(audio.length / 1024), cover: !!coverPath, playlist: opt.playlist || null }));
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

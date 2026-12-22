@@ -14,17 +14,22 @@ dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowan
 - `data/index.json` — jawna lista identyfikatorów: `tracks: [{id, h (skrót dźwięku do wykrywania duplikatów), added, u}]`, `playlists: [{id, u}]`.
 - `data/t/<id>.a` dźwięk, `.m` opis (tytuł, album, gatunek, czas), `.c` okładka — zaszyfrowane.
 - `data/p/<id>.p` — playlista (zaszyfrowana). Tworzy je odtwarzacz.
+- `data/q/<id>.q` — zlecenie „dodaj utwór do playlisty” (zaszyfrowane).
 - `data/sync.enc` — (opcjonalnie) zaszyfrowany klucz GitHub do synchronizacji playlist i wysyłania plików z odtwarzacza.
 
 ## Dodanie utworu (najczęstsze zadanie)
 Maciej przysyła link `share.gemini.google/...` albo plik (mp4/m4a/mp3).
 1. Link z Gemini: otworzyć w Chrome Macieja, w stronie wziąć `document.querySelector('video').currentSrc`
    (oryginał z tagami tytuł/album/gatunek, AAC ~192 kb/s) i zapisać plik na Pulpit; `device_stage_files` → kontener.
-   Przycisk pobierania Gemini daje gorszą jakość (128 kb/s) i bez tagów — tylko awaryjnie. Gdy Chrome blokuje kolejne
+   Przycisk pobierania Gemini daje gorszą jakość (128 kb/s) i bez tagów — tylko awaryjnie. Gemini czasem najpierw podaje wersję 360p/96 kb/s —
+   sprawdzić ffprobe i w razie czego pobrać ponownie po minucie. Gdy Chrome blokuje kolejne
    pobrania z jednej karty, otwierać nową kartę na każdy utwór.
 2. `node tools/dodaj.mjs <plik> [--title "…"] [--added ISO]` — tytuł bierze z tagów; gdy ich brak, odczytać z okładki.
    Skrypt sam wykrywa duplikaty (ten sam dźwięk) i wyciąga okładkę z wideo.
 3. `git add data && git commit -m "Dodano: <tytuł>" && git push`. Po ~1 min utwór jest na wszystkich urządzeniach.
+Do playlisty: `node tools/dodaj.mjs <plik> --playlist "Rock and Roll"` albo dla utworu już w bibliotece
+`node tools/do-playlisty.mjs "Rock and Roll" <id>`. To zaszyfrowane zlecenie (`data/q/<id>.q`, lista `queue` w index.json) —
+każde urządzenie wykonuje je raz przy odświeżeniu: dopisuje do playlisty o tej nazwie (Rock & Roll = Rock and Roll), a brakującą zakłada.
 Nigdy nie commitować niezaszyfrowanych plików audio/okładek (tylko `data/t/*` z narzędzia).
 
 ## Zasady
