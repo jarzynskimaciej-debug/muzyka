@@ -32,6 +32,14 @@ Do playlisty: `node tools/dodaj.mjs <plik> --playlist "Rock and Roll"` albo dla 
 każde urządzenie wykonuje je raz przy odświeżeniu: dopisuje do playlisty o tej nazwie (Rock & Roll = Rock and Roll), a brakującą zakłada.
 Nigdy nie commitować niezaszyfrowanych plików audio/okładek (tylko `data/t/*` z narzędzia).
 
+## Aplikacja na Androida (Muzyka.apk)
+- Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle).
+- To „Trusted Web Activity”: otwiera stronę na pełnym ekranie w silniku Chrome (wspólna pamięć z Chrome — hasło i utwory zostają,
+  granie w tle i przyciski na ekranie blokady robi Chrome). Zmiany w odtwarzaczu NIE wymagają nowego APK.
+- `.well-known/assetlinks.json` — odcisk klucza podpisu; bez zgodności aplikacja pokazuje pasek adresu.
+- Klucza podpisu nie ma w repozytorium. Gdy zginie: nowy klucz, nowy odcisk w assetlinks.json, Maciej odinstalowuje starą i instaluje nową
+  (nic nie traci, dane są w Chrome).
+
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
 - Po zmianie `app.js`/`style.css`/`crypto.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, import w app.js, `V` i `SHELL` w sw.js.

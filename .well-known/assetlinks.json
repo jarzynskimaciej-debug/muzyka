@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "pl.fbcontrol.muzyka",
+      "sha256_cert_fingerprints": ["83:3D:A7:04:E7:87:2E:6A:51:0F:FC:4A:26:6E:2B:AA:2C:B7:3F:D3:AD:3F:F7:C6:8D:AD:83:30:B0:D2:C2:78"]
+    }
+  }
+]

@@ -1,8 +1,8 @@
 // Odtwarzacz działa bez internetu: ten plik trzyma kopię aplikacji.
 // Muzyki tu nie ma — utwory aplikacja zapisuje sama (zaszyfrowane pliki → pamięć urządzenia).
-const V = 'muzyka-1.0.3';
+const V = 'muzyka-1.0.4';
 const SHELL = [
-  './', 'index.html', 'app.js?v=1.0.3', 'crypto.js?v=1.0.3', 'style.css?v=1.0.3', 'manifest.webmanifest',
+  './', 'index.html', 'app.js?v=1.0.4', 'crypto.js?v=1.0.4', 'style.css?v=1.0.4', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/fbc.svg', 'icons/muzyka.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   'fonts/figtree-latin-400-normal.woff2', 'fonts/figtree-latin-ext-400-normal.woff2',
   'fonts/figtree-latin-500-normal.woff2', 'fonts/figtree-latin-ext-500-normal.woff2',
@@ -23,7 +23,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (url.pathname.includes('/data/')) return;
+  if (url.pathname.includes('/data/') || url.pathname.endsWith('.apk')) return;
   e.respondWith(networkFirst(req));
 });
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tlo">#ff000000</color>
+    <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://muzyka.fbcontrol.pl\"}}]</string>
+    <style name="Start" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/start</item>
+        <item name="android:statusBarColor">@color/tlo</item>
+        <item name="android:navigationBarColor">@color/tlo</item>
+    </style>
+</resources>
