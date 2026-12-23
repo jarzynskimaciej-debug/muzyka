@@ -30,6 +30,8 @@ Maciej przysyła link `share.gemini.google/...` albo plik (mp4/m4a/mp3).
 Do playlisty: `node tools/dodaj.mjs <plik> --playlist "Rock and Roll"` albo dla utworu już w bibliotece
 `node tools/do-playlisty.mjs "Rock and Roll" <id>`. To zaszyfrowane zlecenie (`data/q/<id>.q`, lista `queue` w index.json) —
 każde urządzenie wykonuje je raz przy odświeżeniu: dopisuje do playlisty o tej nazwie (Rock & Roll = Rock and Roll), a brakującą zakłada.
+Gdy Maciej nie poda playlisty — dobrać samemu po gatunku (23.12.2026): Electro-Swing → „Electro Swing”, funk/electro-funk → „Funk 70'”,
+rock → „Rock and Roll”; brak pasującej → założyć nową. Utwór bez tytułu i okładki: przycisk pobierania Gemini zapisuje plik pod tytułem utworu.
 Nigdy nie commitować niezaszyfrowanych plików audio/okładek (tylko `data/t/*` z narzędzia).
 
 ## Aplikacja na Androida (Muzyka.apk)
