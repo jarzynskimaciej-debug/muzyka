@@ -1,6 +1,7 @@
 # Muzyka — prywatny odtwarzacz Macieja (muzyka.fbcontrol.pl)
 
-Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `tv.js`, `most.js` (telewizor), `ekran.js` (duży ekran), `sw.js`.
+Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `tv.js`, `most.js` (telewizor), `teksty.js` (teksty piosenek),
+`razem.js` (wspólne słuchanie), `ekran.js` (duży ekran), `sw.js`.
 Adres: https://muzyka.fbcontrol.pl (CNAME w Cloudflare → jarzynskimaciej-debug.github.io). Repo jest publiczne,
 dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowany** — bez hasła nic z niego nie wynika.
 
@@ -13,6 +14,7 @@ dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowan
 ## Dane
 - `data/index.json` — jawna lista identyfikatorów: `tracks: [{id, h (skrót dźwięku do wykrywania duplikatów), added, u}]`, `playlists: [{id, u}]`.
 - `data/t/<id>.a` dźwięk, `.m` opis (tytuł, album, gatunek, czas), `.c` okładka — zaszyfrowane.
+- `data/t/<id>.l` tekst z czasem słów, `data/t/<id>.v` obraz z tekstem na telewizor (w index.json pola `l` i `v` = wersje, brak pola = brak pliku).
 - `data/p/<id>.p` — playlista (zaszyfrowana). Tworzy je odtwarzacz.
 - `data/q/<id>.q` — zlecenie „dodaj utwór do playlisty” (zaszyfrowane).
 - `data/s/<nazwa>.s` — link do jednego utworu: klucze tego utworu + tytuł, zaszyfrowane kodem z linku.
@@ -28,6 +30,7 @@ Maciej przysyła link `share.gemini.google/...` albo plik (mp4/m4a/mp3).
 2. `node tools/dodaj.mjs <plik> [--title "…"] [--added ISO]` — tytuł bierze z tagów; gdy ich brak, odczytać z okładki.
    Skrypt sam wykrywa duplikaty (ten sam dźwięk) i wyciąga okładkę z wideo.
 3. `git add data && git commit -m "Dodano: <tytuł>" && git push`. Po ~1 min utwór jest na wszystkich urządzeniach.
+4. Tekst i obraz na telewizor (od 1.6.0, zawsze przy nowym utworze): `tools/teksty/nowy.sh <id> <plik.mp4> "<tytuł>" "<album>"` (ok. 5 min), przejrzeć wiersze z „?”, potem commit i push.
 Do playlisty: `node tools/dodaj.mjs <plik> --playlist "Rock and Roll"` albo dla utworu już w bibliotece
 `node tools/do-playlisty.mjs "Rock and Roll" <id>`. To zaszyfrowane zlecenie (`data/q/<id>.q`, lista `queue` w index.json) —
 każde urządzenie wykonuje je raz przy odświeżeniu: dopisuje do playlisty o tej nazwie (Rock & Roll = Rock and Roll), a brakującą zakłada.
@@ -50,15 +53,32 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 - Plik `data/s/*.s` tworzy `dodaj.mjs` (i odtwarzacz przy wysyłaniu własnego pliku). Dla utworu bez niego: w zalogowanym Chrome `__mzk.shareInfo(id)` + `__mzk.shareFile(id, m, s)`.
 - Unieważnić link = usunąć jego plik `data/s/*.s` (nazwa: `__mzk.shareInfo(id)` → `path`); po usunięciu utworu link też przestaje działać.
 
+## Teksty piosenek (od 1.6.0, 24.12.2026)
+- Maciej chciał „jak w Spotify, z podświetleniem aktualnych słów”, w telefonie i na telewizorze. Karta „Tekst” pod przyciskami pełnego ekranu, ikonka mikrofonu, cały ekran z przewijaniem;
+  dotknięcie wiersza przewija piosenkę, ekran wtedy nie gaśnie. Dane: `{v:1, l:[[początek, koniec, [[p, k, "słowo"]…], 1 = drugi głos]…]}`.
+- Skąd czas słów: napisy w pliku z Gemini dają tekst i zgrubny czas wierszy (środkowy wiersz okna = śpiewany teraz, bywa przesunięty nawet o 15 s). `tools/teksty/`: spleeter wydziela głos,
+  Parakeet w 4 przejściach daje kotwice, dwa modele CTC (NeMo, Omnilingual) dopasowują słowa kratownicą Viterbiego. „?” przy wierszu = czas zgadywany z sylab, poprawki w `RECZNE` (gotowe.py).
+  18 z 34 utworów ma tekst, reszta jest instrumentalna. Samych tekstów (jawnych) nie commitować.
+- Telewizor: domyślny odbiornik Google nie pokaże własnej strony, więc dostaje film mp4 (1080p30, logo i „FBControl Player”, okładka, tekst). Obraz robi `wideo.py` + `klatki.c`, plik `.v` pakuje `tools/film.mjs`
+  (sam obraz i nagłówek; dźwięk serwer dokłada z `.a`). Utwory bez tekstu mają obraz z okładką. Wyłącznik: arkusz telewizora → „Teksty na telewizorze”. Gdy telewizor nie wczyta filmu, gra sam dźwięk (`noFilm` w tv.js, `bezFilmu` w Sterownik.java).
+- Miejsce: film to ok. 1–5 MB na utwór; repozytorium 24.12.2026: data ok. 230 MB (granica GitHub Pages to 1 GB).
+
+## Wspólne słuchanie w tym samym Wi-Fi (razem.js + Razem.java, od 1.6.0 / APK 2.2)
+- „Osoby mające apk niech wykrywa innego użytkownika w Wi-Fi i daj możliwość połączenia”. Telefony ogłaszają się po UDP (grupa 239.255.71.77 i rozgłaszanie, port 47823) i łączą po TCP, bez internetu.
+- Java tylko przenosi napisy; `razem.js` szyfruje je kluczem z biblioteki, więc widzą się i mogą dołączyć tylko osoby z tym samym hasłem, za zgodą gospodarza (raz na godzinę).
+- Muzyka gra u gospodarza (telefon albo telewizor), gość steruje i dodaje piosenki. Dla app.js gość to „telewizor”: `TV` jest pośrednikiem (Proxy) do `CAST` albo `RZ`. „Graj też na moim telefonie” = `echo()`.
+- Ikonka z dwiema osobami i pasek na stronie głównej są tylko w aplikacji. Imię: `S.settings.nick`.
+
 ## Telewizor (tv.js + tv/worker.js)
 - Ikonka telewizora na pasku i w pełnym ekranie → Google Cast (Chromecast, Google TV, Android TV), domyślny odbiornik Google. Telewizor dostaje kolejkę
   (do 60 utworów naraz, `LoadRequest.queueData`) i gra ją sam — telefon może zgasnąć. Na iPhonie ten sam przycisk otwiera AirPlay.
 - Android: Chrome nie zgłasza telewizora z góry (`NO_DEVICES_AVAILABLE`), szuka go i pyta o zgodę na sieć dopiero w oknie wyboru — dlatego `openTV`
   na Androidzie zawsze od razu otwiera okno. Na dole pomocy jest linijka z opisem urządzenia (na zrzut ekranu).
 - Telewizor nie odszyfruje naszych plików, więc pobiera je przez Cloudflare Worker `muzyka-tv` (konto Macieja, plan darmowy, od 24.12.2026):
-  `https://muzyka-tv.jarzynskimaciej.workers.dev/<id>.m4a?k=<klucz>` (okładka: `.jpg`). Klucz pasuje tylko do jednego pliku; liczy go odtwarzacz
+  `https://muzyka-tv.jarzynskimaciej.workers.dev/<id>.m4a?k=<klucz>` (okładka: `.jpg`,
+  film: `.mp4?k=<klucz .a>&v=<klucz .v>&n=<wersja>`). Klucz pasuje tylko do jednego pliku; liczy go odtwarzacz
   (`contentKey` z pierwszych 81 B pliku), trzyma w IndexedDB `kv/tvkeys`. Hasło nie opuszcza urządzenia, Worker niczego nie zapisuje.
-- Plan darmowy daje 10 ms procesora na żądanie; utwór 4 MB zajmuje ok. 5 ms (zmierzone). Pliki powyżej ok. 8 MB (duże MP3) przy dodawaniu przekodować do AAC 192 kb/s.
+- Plan darmowy daje 10 ms procesora na żądanie. Serwer odszyfrowuje tylko proszony kawałek (AES-CTR z pliku AES-GCM), a film oddaje po 1 MB (206 z krótszym zakresem, odtwarzacz sam prosi dalej). Duże MP3 (ponad 8 MB) przekodować do AAC 192 kb/s.
 - Gdy telewizor nie gra: dash.cloudflare.com → muzyka-tv → Observability — widać każde pobranie przez telewizor (status 200/206 = serwis działa).
   Na telewizorze Macieja (Android TV) gra naprawdę od 24.12.2026, pauza pilotem działa. Napisu „Default Media Receiver” ani klawiszy pilota
   w odbiorniku Google nie da się zmienić bez płatnej rejestracji (5 USD) — Maciej odmówił stanowczo, NIE proponować. Zamiast tego jest własna aplikacja (niżej).
@@ -72,7 +92,7 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 - Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
 - W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
-## Aplikacja na Androida (Muzyka.apk, wersja 2.1 z 24.12.2026)
+## Aplikacja na Androida (Muzyka.apk, wersja 2.2 z 24.12.2026)
 - Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle; biblioteka API 23, nowsze funkcje przez refleksję,
   `foregroundServiceType` wstawia skrypt). Przy zmianie Javy podbić `versionCode` w manifeście i `WERSJA` w Most.java. Instaluje się na starą, nic nie ginie.
 - To „Trusted Web Activity”: otwiera stronę na pełnym ekranie w silniku Chrome (wspólna pamięć z Chrome — hasło i utwory zostają,
@@ -105,5 +125,5 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
-- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`most.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
+- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`most.js`/`teksty.js`/`razem.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, razem.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
 - Teksty po polsku, prosto.
