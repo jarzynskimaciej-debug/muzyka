@@ -2,12 +2,12 @@
 // Ten sam odtwarzacz co na telefonie, inny wygląd i sterowanie pilotem:
 //   ◀ ▶ poprzednia / następna piosenka (przytrzymanie przewija), OK pauza, ▲ ▼ lista, Wstecz zamyka listę.
 // Klawisze przychodzą z aplikacji (window.__pilot) albo ze zwykłej klawiatury (do testów).
-import * as K from './crypto.js?v=1.5.0';
-import { checkCode } from './ekran-kod.js?v=1.5.0';
+import * as K from './crypto.js?v=1.5.1';
+import { checkCode } from './ekran-kod.js?v=1.5.1';
 
 const N = window.FBTV || null;   // most do aplikacji: listen(), stop(), mode(), awake(), exit()
 const css = document.createElement('link');
-css.rel = 'stylesheet'; css.href = 'ekran.css?v=1.5.0';
+css.rel = 'stylesheet'; css.href = 'ekran.css?v=1.5.1';
 document.head.append(css);
 document.documentElement.classList.add('duzy');
 

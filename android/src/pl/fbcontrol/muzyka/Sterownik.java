@@ -25,6 +25,8 @@ final class Sterownik implements Rzut.Sluchacz {
     private long mediaOd;
     private boolean polaczono, laczy = true;
     private double glos = 1; private boolean cisza, stala;
+    // co strona wysłała na telewizor — żeby po błędzie grać dalej także wtedy, gdy telefon śpi
+    private JSONObject ladowanie; private JSONArray kolejka; private boolean ratuje; private int bledy; private long bladOd;
 
     Sterownik(String nazwa, Wyjscie w) { this.nazwa = nazwa; this.w = w; }
     void start(String ip, int port, String sesja, long maxSzukania) {
@@ -52,6 +54,7 @@ final class Sterownik implements Rzut.Sluchacz {
                 for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); media.put(k, s.get(k)); }
                 if (s.has("currentTime") || s.has("playerState")) mediaOd = teraz();
             }
+            if (s != null && "IDLE".equals(s.optString("playerState")) && "ERROR".equals(s.optString("idleReason"))) ratuj();
             if (polaczono) w.doStrony(new JSONObject().put("t", "media").put("s", s == null ? JSONObject.NULL : s));
         } catch (JSONException e) { w.log("media: " + e); }
         w.zmiana();
@@ -79,9 +82,55 @@ final class Sterownik implements Rzut.Sluchacz {
     private void stanDoStrony() { w.doStrony(stan()); }
     void odStrony(JSONObject o) {
         String t = o.optString("t");
-        if ("media".equals(t) && o.optJSONObject("m") != null) rzut.media(o.optJSONObject("m"), o.optInt("id", -2));
+        if ("media".equals(t) && o.optJSONObject("m") != null) { zapamietaj(o.optJSONObject("m")); rzut.media(o.optJSONObject("m"), o.optInt("id", -2)); }
         else if ("glos".equals(t)) rzut.ustawGlosnosc(o.has("level") ? Double.valueOf(o.optDouble("level")) : null, o.has("muted") ? Boolean.valueOf(o.optBoolean("muted")) : null);
         else if ("stop".equals(t)) rzut.zatrzymaj();
+    }
+
+    // ------------------------------------------------------------------ telewizor nie wczytał utworu (np. chwilowy brak internetu)
+    private static String idUtworu(JSONObject media) { JSONObject c = media == null ? null : media.optJSONObject("customData"); return c == null ? null : c.optString("id", null); }
+    private int gdzie(String id) {
+        for (int i = 0; id != null && kolejka != null && i < kolejka.length(); i++) { JSONObject x = kolejka.optJSONObject(i); if (x != null && id.equals(idUtworu(x.optJSONObject("media")))) return i; }
+        return -1;
+    }
+    private synchronized void zapamietaj(JSONObject m) {
+        try {
+            String typ = m.optString("type");
+            if ("LOAD".equals(typ) && m.optJSONObject("queueData") != null) { ladowanie = new JSONObject(m.toString()); kolejka = ladowanie.getJSONObject("queueData").optJSONArray("items"); }
+            else if ("QUEUE_REMOVE".equals(typ) && kolejka != null) {       // strona wymienia wszystko po bieżącym utworze
+                int g = gdzie(idUtworu(utwor())); JSONArray n = new JSONArray();
+                for (int i = 0; i <= g; i++) n.put(kolejka.get(i));
+                if (g >= 0) kolejka = n;
+            } else if ("QUEUE_INSERT".equals(typ) && kolejka != null) {
+                JSONArray a = m.optJSONArray("items");
+                for (int i = 0; a != null && i < a.length(); i++) kolejka.put(a.get(i));
+            }
+        } catch (JSONException e) { /* bez ratowania */ }
+    }
+    private void ratuj() {
+        if (ratuje || ladowanie == null || kolejka == null || kolejka.length() == 0) return;
+        ratuje = true;
+        new Thread(new Runnable() { @Override public void run() {
+            try { Thread.sleep(1500); } catch (InterruptedException e) { /* od razu */ }
+            nastepnyPoBledzie();
+        } }, "ratunek").start();
+    }
+    private synchronized void nastepnyPoBledzie() {
+        ratuje = false;
+        if (!polaczono || jestMedia()) return;
+        if (teraz() - bladOd > 120000) bledy = 0;
+        bladOd = teraz();
+        if (++bledy > 3) { w.log("telewizor nie wczytuje muzyki"); return; }
+        try {
+            int i = (gdzie(idUtworu(utwor())) + 1) % kolejka.length();
+            JSONObject m = new JSONObject(ladowanie.toString());
+            String powt = media == null ? "" : media.optString("repeatMode", "");
+            JSONObject q = m.getJSONObject("queueData").put("items", kolejka).put("startIndex", i).put("startTime", 0);
+            if (!powt.isEmpty()) q.put("repeatMode", powt);
+            m.put("media", kolejka.getJSONObject(i).get("media")).put("currentTime", 0).put("autoplay", true);
+            w.log("błąd wczytywania, gram następny");
+            rzut.media(m, -2);
+        } catch (JSONException e) { w.log("ratunek: " + e); }
     }
 
     // ------------------------------------------------------------------ to, co widać na ekranie blokady

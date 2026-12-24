@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.5.0';
-import { createMost } from './most.js?v=1.5.0';
+import * as K from './crypto.js?v=1.5.1';
+import { createMost } from './most.js?v=1.5.1';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -11,7 +11,7 @@ const MAX_BYTES = 56000;                 // jedna wiadomość do telewizora moż
 
 export const castable = () => 'PresentationRequest' in window;   // Chrome i pokrewne (komputer, Android)
 
-// app: { S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(),
+// app: { S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(), onError(),
 //        onEnd({name, time, at, playing, idle, user}) }
 export function createTV(app) {
   const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false };
@@ -216,7 +216,10 @@ export function createTV(app) {
       if (more && md.idleReason !== 'ERROR' && tries < 8) return gone(md, tries + 1);
       watched = null; curItem = null; tv.playing = false; tv.time = 0; tv.idle = true;
       keepAwake();
-      if (md.idleReason === 'ERROR') app.toast('Telewizor nie może odtworzyć tego utworu.');
+      if (md.idleReason === 'ERROR') {
+        if (!tv.native) app.onError();        // aplikacja na Androidzie sama gra następny (także gdy telefon śpi)
+        else setTimeout(() => { if (tv.on && !tv.hasMedia()) app.toast('Telewizor nie może wczytać muzyki. Sprawdź, czy ma internet.'); }, 9000);
+      }
       else if (!more) app.onFinish();
       app.onChange();
     }, 900);
@@ -245,7 +248,9 @@ export function createTV(app) {
     app.onChange();
   }
   function ended() {
-    const last = { name: tv.name, time: tv.time, at: tv.at, playing: tv.playing, idle: tv.idle, user: userStop };
+    // Kolejka się skończyła i telewizor sam zamknął odtwarzacz — to nie jest zerwane połączenie (telefon mógł wtedy spać i nie zdążyć tego zauważyć).
+    const done = !!watched && watched.playerState === 'IDLE' && watched.idleReason === 'FINISHED';
+    const last = { name: tv.name, time: tv.time, at: tv.at, playing: tv.playing, idle: tv.idle || done, user: userStop };
     drop();
     Object.assign(tv, { on: false, playing: false, loading: false, name: '', time: 0, idle: true, linking: false });
     loadNo++; watched = null; curItem = null; userStop = false;
@@ -282,6 +287,7 @@ export function createTV(app) {
     most.adopt(p);
   }
   window.__onport = (p) => native(p);
+  tv.appVersion = () => (most && most.version) || '';
   let booting = null;
   tv.boot = async () => {
     for (let i = 0; app.phoneApp && !tv.ready && !window.__port && i < 35; i++) await new Promise((r) => setTimeout(r, 100));

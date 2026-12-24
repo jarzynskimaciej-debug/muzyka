@@ -1,7 +1,7 @@
-import * as K from './crypto.js?v=1.5.0';
-import { createTV, castable } from './tv.js?v=1.5.0';
+import * as K from './crypto.js?v=1.5.1';
+import { createTV, castable } from './tv.js?v=1.5.1';
 
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -216,6 +216,8 @@ const TV = createTV({
     const t = audio.currentTime || 0, was = !audio.paused, back = lost && !was ? whereNow(lost) : null;
     audio.pause();
     setLost(null);
+    // Na telewizorze muzyka ma grać dalej: po końcu listy telewizor sam by się rozłączył. Powtarzanie widać na przycisku i można je wyłączyć.
+    if (S.repeat === 'off') { S.repeat = 'all'; saveState(); renderAll(); if (resumed) TV.repeat(); }
     if (resumed && !was) return;      // telewizor już gra naszą kolejkę — tylko przejmujemy przyciski
     if (!curId) return toast('Połączono: ' + TV.name + '. Wybierz utwór.');
     if (back && !resumed) {
@@ -241,6 +243,16 @@ const TV = createTV({
     updateMediaSession(S.tracks.get(id)); saveState(); renderAll();
   },
   onFinish() { S.qi = 0; curId = S.queue[0] || curId; saveState(); renderAll(); },
+  // Telewizor nie wczytał utworu (np. chwilowy brak internetu): próbujemy następnego, najwyżej 3 razy pod rząd.
+  onError() {
+    const now = Date.now();
+    tvErr = now - tvErrAt < 60000 ? tvErr + 1 : 1; tvErrAt = now;
+    if (tvErr > 3 || !S.queue.length) return toast('Telewizor nie może wczytać muzyki. Sprawdź, czy ma internet.');
+    toast('Telewizor nie wczytał utworu. Gram następny.');
+    S.qi = (S.qi + 1) % S.queue.length; curId = S.queue[S.qi];
+    updateMediaSession(S.tracks.get(curId)); saveState(); renderAll();
+    TV.load({ at: 0, autoplay: true });
+  },
   // Rozłączono. Gdy to Maciej wrócił przyciskiem — gra dalej tutaj. Gdy połączenie się zerwało, telewizor zwykle gra dalej sam:
   // zostajemy na pauzie i pokazujemy pasek „Połącz”.
   onEnd({ name, time, at, playing, idle, user }) {
@@ -255,7 +267,7 @@ const TV = createTV({
 });
 // ---- zerwane połączenie z telewizorem
 const LOST_MAX = 3 * 3600e3;
-let lost = null, msKey = '';
+let lost = null, msKey = '', tvErr = 0, tvErrAt = 0, oldAsked = false;
 function setLost(x) {
   lost = x;
   tvNote(x);
@@ -1735,7 +1747,9 @@ async function openTV() {
     // Na Androidzie Chrome szuka telewizora na dobre dopiero w swoim oknie wyboru (i tam pyta o dostęp do sieci),
     // więc otwieramy je zawsze, nawet gdy na razie nic nie widać.
     for (let i = 0; ok && !IS_ANDROID && !TV.devices && i < 12; i++) await sleep(200);
+    for (let i = 0; ok && IN_APK && !TV.native && !oldAsked && i < 12; i++) await sleep(250);
     for (const b of $$('.js-tv')) b.classList.remove('loading');
+    if (ok && IN_APK && !TV.native && !oldAsked) { oldAsked = true; return oldApp(); }
     if (ok && Date.now() - t0 > 4500) return toast('Gotowe. Dotknij ikonki telewizora jeszcze raz.'); // okno musi wyjść prosto z dotknięcia
     if (ok) {
       if (!IS_ANDROID && !TV.devices) return tvHelp(true);
@@ -1746,12 +1760,26 @@ async function openTV() {
   if (audio.webkitShowPlaybackTargetPicker && audio.src) return audio.webkitShowPlaybackTargetPicker(); // iPhone: AirPlay
   tvHelp(false);
 }
+// Aplikacja sprzed wersji 2.0 łączy się przez Chrome, a on gubi telewizor po zgaszeniu ekranu.
+function oldApp() {
+  const info = h('p', { class: 'tv-info' });
+  tvInfo().then((t) => { info.textContent = t; });
+  sheet('Zainstaluj nową aplikację Muzyka', h('div', { class: 'prompt' },
+    h('p', {}, 'Ta łączy się z telewizorem przez Chrome, a on gubi połączenie po zgaszeniu ekranu. Nowa aplikacja trzyma je sama. Instaluje się na starą, hasło i piosenki zostają.'),
+    h('p', {}, 'Jeśli już ją masz, zamknij Muzykę całkiem i otwórz ponownie.'),
+    h('div', { class: 'row-btns end' },
+      h('button', { class: 'pill ghost sm', onclick: () => { closeSheet(); TV.pick(!!lost); } }, 'Połącz po staremu'),
+      h('button', { class: 'pill sm', onclick: () => { location.href = 'Muzyka.apk'; } }, 'Pobierz nową')),
+    info));
+}
 function tvSheet() {
+  const info = h('p', { class: 'tv-info' });
+  tvInfo().then((t) => { info.textContent = t; });
   sheet('Gra na: ' + TV.name, h('div', { class: 'acts' },
     TV.canVolume ? h('div', { class: 'tv-vol' }, volumeCtl('wide')) : null,
     act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
     IN_APK && !TV.native ? act('dl', 'Zainstaluj nowszą aplikację (stałe połączenie)', () => { location.href = 'Muzyka.apk'; }) : null,
-    h('p', { class: 'sheet-note' }, (TV.native ? 'Połączenie trzyma aplikacja, także przy zgaszonym ekranie. Przyciski są na ekranie blokady, a głośność telewizora zmieniasz też bocznymi przyciskami telefonu.' : IS_ANDROID ? 'Możesz zgasić ekran. Przyciski do telewizora są też na ekranie blokady.' : 'Telewizor gra sam. Możesz zamknąć odtwarzacz.') + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.'))));
+    h('p', { class: 'sheet-note' }, (TV.native ? 'Połączenie trzyma aplikacja, także przy zgaszonym ekranie. Przyciski są na ekranie blokady, a głośność telewizora zmieniasz też bocznymi przyciskami telefonu.' : IS_ANDROID ? 'Możesz zgasić ekran. Przyciski do telewizora są też na ekranie blokady.' : 'Telewizor gra sam. Możesz zamknąć odtwarzacz.') + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.')), info));
   renderVolume();
 }
 // Krótki opis urządzenia na dole pomocy — wystarczy zrzut ekranu, żeby było wiadomo, co nie gra.
@@ -1763,7 +1791,7 @@ async function tvInfo() {
     out.push([u.platform, String(u.platformVersion).split('.')[0]].join(' '), u.model, b ? b.brand + ' ' + b.version.split('.')[0] : '');
   } catch { out.push((navigator.userAgent.match(/(Chrome|Firefox|Version)\/\d+/) || [''])[0]); }
   if (navigator.connection && navigator.connection.type) out.push('sieć ' + navigator.connection.type);
-  out.push('telewizor ' + TV.state(), TV.native ? 'przez aplikację' : IN_APK ? 'aplikacja bez połączenia' : '');
+  out.push('telewizor ' + TV.state(), TV.native ? 'przez aplikację ' + TV.appVersion() : IN_APK ? 'aplikacja bez połączenia' : '');
   return out.filter(Boolean).join(', ');
 }
 function tvHelp(search) {

@@ -22,6 +22,7 @@ import java.util.concurrent.Executors;
  * Chrome sprawdza w .well-known/assetlinks.json („use_as_origin”), że strona i aplikacja należą do siebie.
  */
 final class Most {
+    static final String WERSJA = "2.1";
     private static final Uri STRONA = Uri.parse("https://muzyka.fbcontrol.pl");
     static final Handler glowny = new Handler(Looper.getMainLooper());
     private static final ExecutorService wysylka = Executors.newSingleThreadExecutor();
@@ -92,7 +93,7 @@ final class Most {
     } };
     private static void popros(long za) { glowny.removeCallbacks(prosba); glowny.postDelayed(prosba, za); }
 
-    static JSONObject json(String t) { try { return new JSONObject().put("t", t); } catch (Exception e) { return new JSONObject(); } }
+    static JSONObject json(String t) { try { return new JSONObject().put("t", t).put("v", WERSJA); } catch (Exception e) { return new JSONObject(); } }
     static void wyslij(JSONObject o) {
         if (!kanal) return;
         final String m = o.toString();

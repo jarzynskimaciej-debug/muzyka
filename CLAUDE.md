@@ -66,12 +66,15 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
   `tv.js` jest wspólny: `api` to albo Chrome, albo `most.js`, który udaje bibliotekę Cast nad portem do aplikacji (`TV.native`).
 - Chrome na Androidzie gubi telewizor po zgaszeniu ekranu i nie wznawia (w jego kodzie: `setEnableReconnectionService(false)`). Cichy dźwięk (`hum` w tv.js, 1.4.0) u Macieja
   NIE pomógł (24.12.2026); został tylko jako pomoc poza aplikacją. Po zerwaniu: pasek „Brak połączenia z: … [Połącz]” (`lost`, `whereNow` w app.js, `localStorage mzk.tv`).
+- **Koniec listy (1.5.1, 24.12.2026):** bez powtarzania telewizor po ostatniej piosence stawał, po chwili sam zamykał odtwarzacz i wyglądało to jak „brak połączenia”. Dlatego przy łączeniu
+  z telewizorem włącza się powtarzanie całej listy (widać na przycisku, można wyłączyć). Gdy telewizor nie wczyta utworu, gra następny (do 3 prób; w aplikacji robi to `Sterownik`, w Chrome `onError`).
+- Co telewizor naprawdę odtworzył, widać w dzienniku Workera (Observability → Last 6 hours): każda piosenka to `GET /t….m4a`, ok. 20 s przed startem.
 - Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
 - W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
-## Aplikacja na Androida (Muzyka.apk, wersja 2.0 od 24.12.2026)
+## Aplikacja na Androida (Muzyka.apk, wersja 2.1 z 24.12.2026)
 - Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle; biblioteka API 23, nowsze funkcje przez refleksję,
-  `foregroundServiceType` wstawia skrypt). Przy zmianie Javy podbić `versionCode` w manifeście. Instaluje się na starą, nic nie ginie.
+  `foregroundServiceType` wstawia skrypt). Przy zmianie Javy podbić `versionCode` w manifeście i `WERSJA` w Most.java. Instaluje się na starą, nic nie ginie.
 - To „Trusted Web Activity”: otwiera stronę na pełnym ekranie w silniku Chrome (wspólna pamięć z Chrome — hasło i utwory zostają,
   granie na telefonie w tle i przyciski na ekranie blokady robi Chrome). Zmiany w odtwarzaczu NIE wymagają nowego APK.
 - **Stałe połączenie z telewizorem** („Chcę stałe!”): `TvService` (usługa pierwszoplanowa, blokada uśpienia) → `Sterownik` → `Rzut` — własny klient Google Cast (CASTV2, TLS 8009,
@@ -79,7 +82,7 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
   (po otwarciu `wznow`). Przyciski na ekranie blokady (MediaSession), boczne przyciski telefonu = głośność telewizora.
 - Rozmowa ze stroną: kanał postMessage Chrome (`Most.java` ↔ skrypt w index.html → `window.__port` → most.js). Wymaga `use_as_origin` w assetlinks.json i klasy o nazwie
   `androidx.browser.customtabs.PostMessageService`. Wybór telewizora: strona otwiera `intent://tv/wybierz` albo `/ostatni` → `WyborActivity` (szuka własnym mDNS `Szukaj` i systemowym NSD).
-- Gdy kanał się nie zestawi, odtwarzacz sam wraca do Google Cast z Chrome (opis urządzenia na dole pomocy: „przez aplikację” / „aplikacja bez połączenia”).
+- Gdy kanał się nie zestawi, odtwarzacz sam wraca do Google Cast z Chrome, a po dotknięciu ikonki telewizora raz proponuje nową aplikację (`oldApp`; opis urządzenia na dole pomocy: „przez aplikację” / „aplikacja bez połączenia”).
 - `Rzut`, `Sterownik`, `Szukaj` nie używają klas Androida, więc testy uruchamiają je na zwykłej Javie z udawanym telewizorem. Na prawdziwym telefonie jeszcze nie potwierdzone (24.12.2026).
 - `.well-known/assetlinks.json` — odcisk klucza podpisu; bez zgodności aplikacja pokazuje pasek adresu.
 - Klucza podpisu nie ma w repozytorium. Gdy zginie: nowy klucz, nowy odcisk w assetlinks.json, Maciej odinstalowuje starą i instaluje nową

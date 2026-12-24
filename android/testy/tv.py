@@ -111,6 +111,7 @@ class TV:
         async def f():
             if k=='pauza': s.setst('PAUSED' if s.st=='PLAYING' else 'PLAYING'); s.bm(False)
             if k=='nast': s.goto(s.i+1)
+            if k=='blad': s.st='IDLE'; s.idle='ERROR'; s.bm()
             if k=='wyjdz': s.zamknij(); s.cast('receiver',s.rst(),'receiver-0')
             if k=='zerwij':
                 for w in list(s.con): w.transport.abort()

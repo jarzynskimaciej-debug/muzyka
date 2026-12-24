@@ -126,6 +126,7 @@ export function createMost({ open, link }) {
   }
   function receive(o) {
     heard = Date.now();
+    if (o.v) out.version = o.v;
     if (o.t === 'czesc') return hello();
     if (o.t === 'stan') {
       Object.assign(vol, { level: o.level == null ? 1 : o.level, muted: !!o.muted, fixed: !!o.fixed });
@@ -151,9 +152,11 @@ export function createMost({ open, link }) {
     p.onmessage = (e) => { if (port !== p) return; let o; try { o = JSON.parse(e.data); } catch { return; } receive(o); };
     hello();
   }
-  return {
+  const out = {
+    version: '',
     adopt,
     cast: { media, Image: class { constructor(u) { this.url = u; } }, AutoJoinPolicy: { ORIGIN_SCOPED: 'origin_scoped' } },
     framework: { CastContext, CastContextEventType: CC, CastState: CS, SessionState: SS, SessionEventType: { MEDIA_SESSION: 'mediasession' }, RemotePlayer, RemotePlayerController, RemotePlayerEventType: RP },
   };
+  return out;
 }
