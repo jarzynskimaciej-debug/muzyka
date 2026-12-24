@@ -78,7 +78,7 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
   `https://muzyka-tv.jarzynskimaciej.workers.dev/<id>.m4a?k=<klucz>` (okładka: `.jpg`,
   film: `.mp4?k=<klucz .a>&v=<klucz .v>&n=<wersja>`). Klucz pasuje tylko do jednego pliku; liczy go odtwarzacz
   (`contentKey` z pierwszych 81 B pliku), trzyma w IndexedDB `kv/tvkeys`. Hasło nie opuszcza urządzenia, Worker niczego nie zapisuje.
-- Plan darmowy daje 10 ms procesora na żądanie. Serwer odszyfrowuje tylko proszony kawałek (AES-CTR z pliku AES-GCM), a film oddaje po 1 MB (206 z krótszym zakresem, odtwarzacz sam prosi dalej). Duże MP3 (ponad 8 MB) przekodować do AAC 192 kb/s.
+- Plan darmowy daje 10 ms procesora na żądanie. Serwer odszyfrowuje tylko proszony kawałek (AES-CTR z pliku AES-GCM), a film oddaje po 1 MB (206 z krótszym zakresem, odtwarzacz sam prosi dalej). Zmierzone 24.12.2026: ok. 10 ms na kawałek filmu, 5–7 ms na cały dźwięk, bez błędów; gdyby pojawił się błąd 1102 (za dużo procesora), zmniejszyć CAP. Duże MP3 (ponad 8 MB) przekodować do AAC 192 kb/s.
 - Gdy telewizor nie gra: dash.cloudflare.com → muzyka-tv → Observability — widać każde pobranie przez telewizor (status 200/206 = serwis działa).
   Na telewizorze Macieja (Android TV) gra naprawdę od 24.12.2026, pauza pilotem działa. Napisu „Default Media Receiver” ani klawiszy pilota
   w odbiorniku Google nie da się zmienić bez płatnej rejestracji (5 USD) — Maciej odmówił stanowczo, NIE proponować. Zamiast tego jest własna aplikacja (niżej).
