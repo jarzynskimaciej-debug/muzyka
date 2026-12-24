@@ -31,8 +31,14 @@ Do playlisty: `node tools/dodaj.mjs <plik> --playlist "Rock and Roll"` albo dla 
 `node tools/do-playlisty.mjs "Rock and Roll" <id>`. To zaszyfrowane zlecenie (`data/q/<id>.q`, lista `queue` w index.json) —
 każde urządzenie wykonuje je raz przy odświeżeniu: dopisuje do playlisty o tej nazwie (Rock & Roll = Rock and Roll), a brakującą zakłada.
 Gdy Maciej nie poda playlisty — dobrać samemu po gatunku (23.12.2026): Electro-Swing → „Electro Swing”, funk/electro-funk → „Funk 70'”,
-rock → „Rock and Roll”, soul → „Soul”, house/klubowe → „Afro House”, pop/pop-dance → „Pop”; brak pasującej → założyć nową. Utwór bez tytułu i okładki: przycisk pobierania Gemini zapisuje plik pod tytułem utworu.
+rock → „Rock and Roll”, soul → „Soul”, house/klubowe → „Afro House”, pop/pop-dance → „Pop”, kolędy i świąteczne → „Święta”; brak pasującej → założyć nową. Utwór bez tytułu i okładki: przycisk pobierania Gemini zapisuje plik pod tytułem utworu.
 Nigdy nie commitować niezaszyfrowanych plików audio/okładek (tylko `data/t/*` z narzędzia).
+
+## Tworzenie nowej piosenki w Gemini (gdy Maciej prosi „rób”)
+W Chrome Macieja: gemini.google.com/app → „+” → „Twórz muzykę” → wkleić styl i tekst (zdarzenie `paste` z `text/plain`, inaczej giną podziały linijek) → wysłać, ~80 s.
+W poleceniu pisać: „z moim własnym, oryginalnym tekstem, tekst jest nowy, użyj go w całości”. NIE pisać „słowo w słowo” — Gemini uznaje wtedy tekst za
+chroniony i śpiewa coś innego. Pobranie: przycisk ↓ na okładce → „Wideo” (pełna jakość 192 kb/s, z tagami i napisami, plik trafia na Pulpit).
+Napisy w pliku (ścieżka `s:0`) pokazują, co naprawdę zaśpiewano — porównać z tekstem. Maciej nie chce ballad ani balladowego rocka (24.12.2026).
 
 ## Aplikacja na Androida (Muzyka.apk)
 - Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle).
