@@ -49,6 +49,9 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 - Telewizor nie odszyfruje naszych plików, więc pobiera je przez Cloudflare Worker `muzyka-tv` (konto Macieja, plan darmowy, od 24.12.2026):
   `https://muzyka-tv.jarzynskimaciej.workers.dev/<id>.m4a?k=<klucz>` (okładka: `.jpg`). Klucz pasuje tylko do jednego pliku; liczy go odtwarzacz
   (`contentKey` z pierwszych 81 B pliku), trzyma w IndexedDB `kv/tvkeys`. Hasło nie opuszcza urządzenia, Worker niczego nie zapisuje.
+- Plan darmowy daje 10 ms procesora na żądanie; utwór 4 MB zajmuje ok. 5 ms (zmierzone). Pliki powyżej ok. 8 MB (duże MP3) przy dodawaniu przekodować do AAC 192 kb/s.
+- Gdy telewizor nie gra: dash.cloudflare.com → muzyka-tv → Observability — widać każde pobranie przez telewizor (status 200/206 = serwis działa).
+  Prawdziwego grania na telewizorze jeszcze nie sprawdzono (24.12.2026, noc, telewizor wyłączony) — próba była na udawanym odbiorniku.
 - Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
 - W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
