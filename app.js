@@ -1,6 +1,7 @@
-import * as K from './crypto.js?v=1.0.4';
+import * as K from './crypto.js?v=1.1.0';
+import { createTV, castable } from './tv.js?v=1.1.0';
 
-const VERSION = '1.0.4';
+const VERSION = '1.1.0';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -54,6 +55,8 @@ const P = {
   logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',
   back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
   lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+  tv: 'M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z',
+  tvOn: 'M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm18-7H5v1.63c3.96 1.28 7.09 4.41 8.37 8.37H19V7zM1 10v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z',
   phone: 'M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z',
 };
 function ic(name, size = 24, cls = '') {
@@ -193,6 +196,52 @@ let curId = null, curUrl = null, pre = null, seeking = false;
 const audio = document.getElementById('audio');
 const root = document.getElementById('app');
 
+// ---------------------------------------------------------------- gdzie gra: to urządzenie albo telewizor
+const TV = createTV({
+  S, headOf, toast,
+  kvGet: (k) => DB.get('kv', k),
+  kvPut: (k, v) => DB.put('kv', v, k),
+  onChange() { if (TV.on) setLoading(TV.loading); renderPlayState(); renderVolume(); renderTV(); onTime(); },
+  onTime,
+  // Połączono: utwór przechodzi na telewizor w tym samym miejscu. Po odświeżeniu strony (resumed) telewizor gra dalej.
+  onStart({ resumed }) {
+    const t = audio.currentTime || 0, was = !audio.paused;
+    audio.pause();
+    if (resumed) return;
+    if (!curId) return toast('Połączono: ' + TV.name + '. Wybierz utwór.');
+    toast(was ? 'Gra na: ' + TV.name : 'Połączono: ' + TV.name + '. Naciśnij play.');
+    TV.load({ at: t, autoplay: was });
+  },
+  // Telewizor sam przeszedł do innego utworu.
+  onTrack(id) {
+    if (S.queue[S.qi] !== id) {
+      let i = S.queue.indexOf(id, S.qi + 1);
+      if (i < 0) i = S.queue.indexOf(id);
+      if (i < 0) { i = S.qi + 1; S.queue.splice(i, 0, id); }
+      S.qi = i;
+    }
+    if (curId === id) return;
+    curId = id;
+    updateMediaSession(S.tracks.get(id)); saveState(); renderAll();
+  },
+  onFinish() { S.qi = 0; curId = S.queue[0] || curId; saveState(); renderAll(); },
+  // Rozłączono: wracamy na to urządzenie w tym samym miejscu; gra dalej tylko wtedy, gdy to Maciej wrócił przyciskiem.
+  onEnd({ time, playing, user }) {
+    setLoading(false);
+    if (!S.priv) return;
+    toast('Odtwarzanie wróciło na to urządzenie.');
+    if (curId) playAt(S.qi, { autoplay: user && playing, at: time });
+  },
+});
+const isPlaying = () => (TV.on ? TV.playing : !audio.paused && !!audio.src);
+const curTime = () => (TV.on ? TV.time : audio.currentTime) || 0;
+const curDur = () => { const d = TV.on ? TV.duration : audio.duration; return d && isFinite(d) ? d : (S.tracks.get(curId) || {}).duration || 0; };
+function seekTo(t) {
+  t = Math.max(0, Math.min(t, curDur() || t));
+  if (TV.on) TV.seek(t); else { try { audio.currentTime = t; } catch {} }
+  onTime();
+}
+
 function loadSettings() {
   try { Object.assign(S.settings, JSON.parse(localStorage.getItem('mzk.settings') || '{}')); } catch {}
 }
@@ -203,7 +252,7 @@ function applyAccent() {
 }
 function saveState() {
   try {
-    localStorage.setItem('mzk.player', JSON.stringify({ order: S.order, queue: S.queue, qi: S.qi, ctx: S.ctx, shuffle: S.shuffle, repeat: S.repeat, t: audio.currentTime || 0 }));
+    localStorage.setItem('mzk.player', JSON.stringify({ order: S.order, queue: S.queue, qi: S.qi, ctx: S.ctx, shuffle: S.shuffle, repeat: S.repeat, t: curTime() }));
   } catch {}
 }
 function loadState() {
@@ -267,6 +316,16 @@ async function readData(path, { fresh = false } = {}) {
   if (err) throw err;
   return null;
 }
+// Pierwsze 81 B zaszyfrowanego pliku — tyle wystarczy, żeby policzyć klucz do tego jednego pliku (dla telewizora).
+async function headOf(path) {
+  const r = await fetch(dataUrl(path), { headers: { Range: 'bytes=0-80' } });
+  if (!r.ok) throw new Error('Serwer odpowiedział ' + r.status);
+  const rd = r.body.getReader();
+  let u = new Uint8Array(0);
+  while (u.length < 81) { const { done, value } = await rd.read(); if (done) break; u = K.concat(u, value); }
+  rd.cancel().catch(() => {});
+  return u.slice(0, 81);
+}
 // Jeden commit z wieloma plikami (Git Data API); index.json zmieniany funkcją `mut` na świeżej wersji.
 async function commitFiles(files, mut, message) {
   const blobs = [];
@@ -302,7 +361,8 @@ async function useKey(saved) {
 }
 async function wipeLocal() {
   for (const s of ['meta', 'audio', 'cover', 'pl']) await DB.clear(s);
-  for (const k of ['key', 'pending', 'keyinfo', 'qdone']) await DB.del('kv', k);
+  for (const k of ['key', 'pending', 'keyinfo', 'qdone', 'tvkeys']) await DB.del('kv', k);
+  TV.forget();
   try { sessionStorage.removeItem('mzk.key'); localStorage.removeItem('mzk.player'); } catch {}
   for (const u of S.covers.values()) URL.revokeObjectURL(u);
   S.covers.clear(); S.colors.clear(); S.tracks.clear(); S.pls.clear(); S.cached.clear();
@@ -802,6 +862,8 @@ const available = (id) => S.cached.has(id) || navigator.onLine;
 function startList(ids, startId, ctx, { shuffle } = {}) {
   ids = ids.filter((id) => S.tracks.has(id));
   if (!ids.length) return;
+  if (TV.on && startId && onlyHere(startId)) return;
+  if (TV.on && !startId) { const k = ids.findIndex((id) => S.tracks.get(id).source !== 'local'); if (k > 0 && !(shuffle || S.shuffle)) startId = ids[k]; }
   if (shuffle !== undefined) S.shuffle = shuffle;
   S.order = ids.slice();
   S.ctx = ctx || null;
@@ -813,16 +875,23 @@ function startList(ids, startId, ctx, { shuffle } = {}) {
     S.queue = ids.slice();
     S.qi = Math.max(0, ids.indexOf(startId));
   }
-  playAt(S.qi);
+  playAt(S.qi, { fresh: true });
 }
 
-async function playAt(qi, { autoplay = true, at = 0 } = {}) {
+async function playAt(qi, { autoplay = true, at = 0, fresh = false } = {}) {
   if (!S.queue.length) return;
-  S.qi = Math.max(0, Math.min(qi, S.queue.length - 1));
+  qi = Math.max(0, Math.min(qi, S.queue.length - 1));
+  if (TV.on && !fresh && onlyHere(S.queue[qi])) return;
+  S.qi = qi;
   const id = S.queue[S.qi];
   const m = S.tracks.get(id);
   if (!m) return;
   curId = id;
+  if (TV.on) {
+    updateMediaSession(m); saveState(); renderAll();
+    if (fresh || at || !autoplay || !(await TV.jump(id))) await TV.load({ at, autoplay });
+    return;
+  }
   renderNow();
   let url = null;
   if (pre && pre.id === id) { url = pre.url; pre = null; }
@@ -867,12 +936,14 @@ function toggle() {
     if (ids.length) startList(ids, null, currentCtx());
     return;
   }
+  if (TV.on) { if (TV.loading) return; if (TV.hasMedia()) TV.play(!TV.playing); else TV.load(); return; }
   if (!audio.src) return playAt(S.qi);
   if (audio.paused) audio.play().catch((e) => console.warn(e)); else audio.pause();
 }
 function next(user = false) {
   if (!S.queue.length) return;
   if (!user && S.repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); return; }
+  if (TV.on) return playAt(tvStep(1));
   let n = S.qi + 1;
   if (n >= S.queue.length) {
     if (S.repeat === 'all' || user) n = 0;
@@ -882,8 +953,21 @@ function next(user = false) {
 }
 function prev() {
   if (!S.queue.length) return;
-  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+  if (curTime() > 3) return seekTo(0);
+  if (TV.on) return playAt(S.qi > 0 || S.repeat === 'all' ? tvStep(-1) : 0);
   playAt(S.qi > 0 ? S.qi - 1 : (S.repeat === 'all' ? S.queue.length - 1 : 0));
+}
+// Telewizor nie ma plików dodanych tylko na tym urządzeniu — nie zagra ich, a przy „następny” omijamy je.
+function onlyHere(id) {
+  const m = S.tracks.get(id);
+  if (!m || m.source !== 'local') return false;
+  toast('„' + m.title + '” jest tylko na tym urządzeniu, telewizor go nie zagra.');
+  return true;
+}
+function tvStep(dir) {
+  const L = S.queue.length;
+  for (let i = 1; i <= L; i++) { const k = (S.qi + dir * i + L * i) % L, m = S.tracks.get(S.queue[k]); if (m && m.source !== 'local') return k; }
+  return S.qi;
 }
 function setShuffle(on) {
   S.shuffle = on;
@@ -891,10 +975,12 @@ function setShuffle(on) {
   if (on) { S.queue = cur ? [cur, ...shuffled(S.order.filter((x) => x !== cur))] : shuffled(S.order); S.qi = 0; }
   else { S.queue = S.order.slice(); S.qi = Math.max(0, S.queue.indexOf(cur)); }
   if (pre) { URL.revokeObjectURL(pre.url); pre = null; }
+  if (TV.on) TV.sync();
   prepareNext(); saveState(); renderAll();
 }
 function cycleRepeat() {
   S.repeat = S.repeat === 'off' ? 'all' : S.repeat === 'all' ? 'one' : 'off';
+  if (TV.on) TV.repeat();
   prepareNext(); saveState(); renderAll();
 }
 function playNext(id) {
@@ -903,12 +989,14 @@ function playNext(id) {
   const oi = S.order.indexOf(curId);
   S.order.splice(oi + 1, 0, id);
   if (pre) { URL.revokeObjectURL(pre.url); pre = null; }
+  if (TV.on) TV.sync();
   prepareNext(); saveState();
   toast('Zagra jako następny');
 }
 function addToQueue(id) {
   if (!curId) return startList([id], id, null);
   S.queue.push(id); S.order.push(id);
+  if (TV.on) TV.sync();
   saveState();
   toast('Dodano do kolejki');
 }
@@ -939,14 +1027,13 @@ audio.addEventListener('error', () => {
   const m = S.tracks.get(curId);
   toast('Ten plik nie chce się odtworzyć' + (m ? ': „' + m.title + '”' : '') + '.');
 });
-setInterval(() => { if (!audio.paused) saveState(); }, 5000);
+setInterval(() => { if (isPlaying()) saveState(); }, 5000);
 
 function setLoading(on) { for (const el of $$('.js-play')) el.classList.toggle('loading', on); }
 
 function onTime() {
   if (seeking) return;
-  const d = audio.duration || (S.tracks.get(curId) || {}).duration || 0;
-  const t = audio.currentTime || 0;
+  const d = curDur(), t = curTime();
   for (const el of $$('.js-cur')) el.textContent = fmt(t);
   for (const el of $$('.js-dur')) el.textContent = fmt(d);
   for (const el of $$('.js-seek')) { el.value = d ? Math.round((t / d) * 1000) : 0; el.style.setProperty('--p', (d ? (t / d) * 100 : 0) + '%'); }
@@ -957,6 +1044,7 @@ function onTime() {
 }
 
 function setVolume(v) {
+  if (TV.on) { TV.setVolume(Math.max(0, Math.min(1, v))); renderVolume(); return; }
   S.settings.volume = Math.max(0, Math.min(1, v));
   S.muted = S.settings.volume === 0;
   audio.volume = S.settings.volume;
@@ -965,6 +1053,7 @@ function setVolume(v) {
   renderVolume();
 }
 function toggleMute() {
+  if (TV.on) return TV.mute();
   if (audio.muted || S.settings.volume === 0) { audio.muted = false; if (S.settings.volume === 0) setVolume(0.6); }
   else audio.muted = true;
   renderVolume();
@@ -985,11 +1074,11 @@ function setMSState(s) { try { navigator.mediaSession.playbackState = s; } catch
 function setupMediaSession() {
   if (!('mediaSession' in navigator)) return;
   const set = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
-  set('play', () => { if (audio.src) audio.play(); else toggle(); });
-  set('pause', () => audio.pause());
+  set('play', () => { if (TV.on || !audio.src) toggle(); else audio.play(); });
+  set('pause', () => { if (TV.on) TV.play(false); else audio.pause(); });
   set('previoustrack', prev);
   set('nexttrack', () => next(true));
-  set('seekto', (d) => { if (d.fastSeek && audio.fastSeek) audio.fastSeek(d.seekTime); else audio.currentTime = d.seekTime; onTime(); });
+  set('seekto', (d) => { if (!TV.on && d.fastSeek && audio.fastSeek) { audio.fastSeek(d.seekTime); onTime(); } else seekTo(d.seekTime); });
 }
 
 // ---------------------------------------------------------------- powłoka aplikacji
@@ -1022,6 +1111,7 @@ function showApp() {
   route();
   if (st && S.queue.length) { curId = S.queue[S.qi]; restoreTrack(st.t || 0); }
   document.addEventListener('keydown', onKey);
+  setTimeout(() => { if (S.priv) TV.boot(); }, 2500);
 }
 async function restoreTrack(t) {
   const id = curId;
@@ -1111,7 +1201,7 @@ function renderSide() {
 }
 function libTile({ type, id, name, sub, href, art }) {
   const active = (S.route.name === type && (S.route.id || '') === (id || '')) ;
-  const playingHere = ctxActive({ type, id }) && !audio.paused;
+  const playingHere = ctxActive({ type, id }) && isPlaying();
   return h('a', { class: 'lt' + (active ? ' on' : ''), href },
     art, h('span', { class: 'lt-text' }, h('span', { class: 'lt-name' + (playingHere ? ' acc' : '') }, name), h('span', { class: 'lt-sub' }, sub)),
     playingHere ? ic('vol', 16, 'lt-vol') : null);
@@ -1202,14 +1292,14 @@ function emptyLib() {
     h('button', { class: 'pill', onclick: () => $('#file').click() }, ic('upload', 20), 'Dodaj pliki'));
 }
 function quickTile(name, href, art, ctx, play) {
-  const playing = ctxActive(ctx) && !audio.paused;
+  const playing = ctxActive(ctx) && isPlaying();
   return h('a', { class: 'qt', href }, art, h('span', { class: 'qt-name' }, name),
     h('button', { class: 'qt-play js-play-ctx', 'aria-label': (playing ? 'Wstrzymaj ' : 'Odtwórz ') + name, onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (ctxActive(ctx)) toggle(); else play(); } }, ic(playing ? 'pause' : 'play', 22)));
 }
 function card(id) {
   const m = S.tracks.get(id);
   return h('div', { class: 'card', 'data-id': id, onclick: (e) => { if (!e.target.closest('.card-more')) { if (curId === id) toggle(); else startList(libIds(), id, { type: 'all', name: 'Wszystkie utwory' }); } } },
-    h('div', { class: 'card-art' }, img(id), h('button', { class: 'card-play', 'aria-label': 'Odtwórz ' + m.title }, ic(curId === id && !audio.paused ? 'pause' : 'play', 24))),
+    h('div', { class: 'card-art' }, img(id), h('button', { class: 'card-play', 'aria-label': 'Odtwórz ' + m.title }, ic(curId === id && isPlaying() ? 'pause' : 'play', 24))),
     h('span', { class: 'card-title' }, m.title),
     h('span', { class: 'card-sub' }, m.album || m.genre || fmt(m.duration)));
 }
@@ -1231,7 +1321,7 @@ function viewMissing() {
 function viewList({ type, id, title, kind, ids, art, pl }) {
   const total = ids.reduce((s, x) => s + ((S.tracks.get(x) || {}).duration || 0), 0);
   const ctx = { type, id, name: title };
-  const playingHere = ctxActive(ctx) && !audio.paused;
+  const playingHere = ctxActive(ctx) && isPlaying();
   const allCached = ids.length && ids.every((x) => S.cached.has(x));
   const tintId = ids[0] || '';
   const head = h('header', { class: 'hero' },
@@ -1265,7 +1355,7 @@ function subOf(m) { return m.artist || m.album || m.genre || (m.source === 'loca
 function trackRow(id, i, ids, ctx, pl, edit) {
   const m = S.tracks.get(id);
   const isCur = curId === id;
-  const playing = isCur && !audio.paused;
+  const playing = isCur && isPlaying();
   const row = h('li', { class: 'tr' + (isCur ? ' cur' : '') + (playing ? ' playing' : '') + (available(id) ? '' : ' off'), 'data-id': id, tabindex: 0 },
     h('span', { class: 'tr-n' }, h('span', { class: 'num' }, i + 1), h('span', { class: 'eq', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'tr-pp' }, ic(playing ? 'pause' : 'play', 18))),
     h('span', { class: 'tr-main' }, img(id, 'tr-art'),
@@ -1383,11 +1473,10 @@ function buildBar() {
     const r = h('input', { type: 'range', class: 'range js-seek ' + cls, min: 0, max: 1000, value: 0, step: 1, 'aria-label': 'Pozycja w utworze' });
     r.addEventListener('input', () => {
       seeking = true;
-      const d = audio.duration || 0;
       r.style.setProperty('--p', r.value / 10 + '%');
-      for (const el of $$('.js-cur')) el.textContent = fmt((r.value / 1000) * d);
+      for (const el of $$('.js-cur')) el.textContent = fmt((r.value / 1000) * curDur());
     });
-    r.addEventListener('change', () => { const d = audio.duration || 0; if (d) audio.currentTime = (r.value / 1000) * d; seeking = false; onTime(); });
+    r.addEventListener('change', () => { seeking = false; seekTo((r.value / 1000) * curDur()); });
     return r;
   };
   bar.replaceChildren(
@@ -1404,7 +1493,8 @@ function buildBar() {
         h('button', { class: 'iconbtn js-repeat', 'aria-label': 'Powtarzanie', onclick: cycleRepeat }, ic('repeat', 20))),
       h('div', { class: 'seekrow' }, h('span', { class: 'time js-cur' }, '0:00'), seek(''), h('span', { class: 'time js-dur' }, '0:00'))),
     h('div', { class: 'extra' },
-      h('button', { class: 'iconbtn', 'aria-label': 'Kolejka', title: 'Kolejka', onclick: openQueue }, ic('queue', 20)),
+      h('button', { class: 'iconbtn js-tv' , onclick: (e) => { e.stopPropagation(); openTV(); } }),
+      h('button', { class: 'iconbtn q-btn', 'aria-label': 'Kolejka', title: 'Kolejka', onclick: openQueue }, ic('queue', 20)),
       S.canVolume ? volumeCtl() : h('span', { class: 'muted small' }, ''),
       h('button', { class: 'iconbtn mini-pp js-pp', 'aria-label': 'Odtwórz', onclick: (e) => { e.stopPropagation(); toggle(); } }, ic('play', 26))),
     h('div', { class: 'line js-line', 'aria-hidden': 'true' }));
@@ -1417,7 +1507,7 @@ function volumeCtl(cls = '') {
   return h('span', { class: 'volbox ' + cls }, h('button', { class: 'iconbtn js-mute', 'aria-label': 'Wycisz', onclick: toggleMute }, ic('vol', 20)), r);
 }
 function renderVolume() {
-  const v = audio.muted ? 0 : S.settings.volume;
+  const v = TV.on ? (TV.muted ? 0 : TV.volume) : audio.muted ? 0 : S.settings.volume;
   for (const r of $$('.js-vol')) { r.value = Math.round(v * 100); r.style.setProperty('--p', Math.round(v * 100) + '%'); }
   for (const b of $$('.js-mute')) b.replaceChildren(ic(v === 0 ? 'mute' : v < 0.5 ? 'volLow' : 'vol', 20));
 }
@@ -1429,7 +1519,8 @@ function renderBar() {
   if (m) {
     $('.np-art', bar).src = coverUrl(m.id);
     $('.np-title', bar).textContent = m.title;
-    $('.np-sub', bar).textContent = subOf(m);
+    $('.np-sub', bar).textContent = TV.on ? 'Gra na: ' + TV.name : subOf(m);
+    $('.np-sub', bar).classList.toggle('acc', TV.on);
     bar.dataset.tint = m.id;
     bar.style.setProperty('--tint', colorOf(m.id));
     const dl = $('.np-dl', bar);
@@ -1437,10 +1528,11 @@ function renderBar() {
   }
   renderPlayState();
   renderVolume();
+  renderTV();
   onTime();
 }
 function renderPlayState() {
-  const playing = !audio.paused && !!audio.src;
+  const playing = isPlaying();
   for (const b of $$('.js-pp')) {
     b.replaceChildren(ic(playing ? 'pause' : 'play', b.classList.contains('big') ? 34 : b.classList.contains('mini-pp') ? 26 : 22));
     b.setAttribute('aria-label', playing ? 'Wstrzymaj' : 'Odtwórz');
@@ -1494,8 +1586,8 @@ function renderFull() {
   const m = S.tracks.get(curId);
   if (!m) return closeFull();
   const seek = h('input', { type: 'range', class: 'range js-seek', min: 0, max: 1000, value: 0, 'aria-label': 'Pozycja w utworze' });
-  seek.addEventListener('input', () => { seeking = true; seek.style.setProperty('--p', seek.value / 10 + '%'); for (const el of $$('.js-cur')) el.textContent = fmt((seek.value / 1000) * (audio.duration || 0)); });
-  seek.addEventListener('change', () => { if (audio.duration) audio.currentTime = (seek.value / 1000) * audio.duration; seeking = false; onTime(); });
+  seek.addEventListener('input', () => { seeking = true; seek.style.setProperty('--p', seek.value / 10 + '%'); for (const el of $$('.js-cur')) el.textContent = fmt((seek.value / 1000) * curDur()); });
+  seek.addEventListener('change', () => { seeking = false; seekTo((seek.value / 1000) * curDur()); });
   f.dataset.tint = m.id;
   f.style.setProperty('--tint', colorOf(m.id));
   f.replaceChildren(h('div', { class: 'full-in' },
@@ -1516,10 +1608,57 @@ function renderFull() {
       h('button', { class: 'iconbtn lg js-repeat', 'aria-label': 'Powtarzanie', onclick: cycleRepeat }, ic('repeat', 28))),
     h('div', { class: 'full-foot' },
       S.canVolume ? volumeCtl('wide') : h('span', { class: 'muted small' }, 'Głośność: przyciski telefonu'),
+      h('button', { class: 'tvbtn js-tv big-ic', onclick: openTV }),
       h('button', { class: 'iconbtn', 'aria-label': 'Kolejka', onclick: openQueue }, ic('queue', 24)))));
   renderPlayState();
   renderVolume();
+  renderTV();
   onTime();
+}
+
+// ---------------------------------------------------------------- telewizor
+function renderTV() {
+  const label = TV.on ? 'Gra na: ' + TV.name : 'Graj na telewizorze';
+  for (const b of $$('.js-tv')) {
+    const big = b.classList.contains('big-ic');
+    b.replaceChildren(ic(TV.on ? 'tvOn' : 'tv', big ? 24 : 20));
+    if (big && TV.on) b.append(h('span', {}, TV.name));
+    b.classList.toggle('acc', TV.on);
+    b.setAttribute('aria-label', label);
+    b.title = label;
+  }
+  const sub = $('.np-sub'), m = S.tracks.get(curId);
+  if (sub && m) { sub.textContent = TV.on ? 'Gra na: ' + TV.name : subOf(m); sub.classList.toggle('acc', TV.on); }
+}
+async function openTV() {
+  if (TV.on) return tvSheet();
+  if (!navigator.onLine) return toast('Do grania na telewizorze potrzebny jest internet.');
+  if (castable()) {
+    for (const b of $$('.js-tv')) b.classList.add('loading');
+    const ok = await TV.boot();
+    for (let i = 0; ok && !TV.devices && i < 12; i++) await sleep(200);
+    for (const b of $$('.js-tv')) b.classList.remove('loading');
+    if (ok) return TV.devices ? TV.pick() : tvHelp(true);
+  }
+  if (audio.webkitShowPlaybackTargetPicker && audio.src) return audio.webkitShowPlaybackTargetPicker(); // iPhone: AirPlay
+  tvHelp(false);
+}
+function tvSheet() {
+  sheet('Gra na: ' + TV.name, h('div', { class: 'acts' },
+    TV.canVolume ? h('div', { class: 'tv-vol' }, volumeCtl('wide')) : null,
+    act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
+    h('p', { class: 'sheet-note' }, 'Telewizor gra sam. Możesz zgasić ekran albo zamknąć odtwarzacz.' + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.'))));
+  renderVolume();
+}
+function tvHelp(search) {
+  sheet('Graj na telewizorze', h('div', { class: 'prompt' },
+    h('p', {}, search ? 'Nie widzę telewizora. Sprawdź trzy rzeczy:' : 'Ta przeglądarka nie wysyła muzyki na telewizor. Co zrobić:'),
+    h('ol', { class: 'steps' }, (search
+      ? ['Telewizor jest włączony.', ['To urządzenie i telewizor są w tym samym ', h('span', { class: 'nb' }, 'Wi-Fi'), '.'], 'Telewizor ma Chromecast, Google TV albo Android TV.']
+      : ['Otwórz muzyka.fbcontrol.pl w Chrome na komputerze albo na telefonie z Androidem.', 'Dotknij tej samej ikonki telewizora i wybierz telewizor z listy.']).map((t) => h('li', {}, t))),
+    h('div', { class: 'row-btns end' },
+      h('button', { class: 'pill ghost sm', onclick: () => closeSheet() }, 'Zamknij'),
+      search ? h('button', { class: 'pill sm', onclick: () => { closeSheet(); TV.pick(); } }, 'Szukaj jeszcze raz') : null)));
 }
 
 // ---------------------------------------------------------------- nakładki (arkusze) i historia
@@ -1717,7 +1856,7 @@ function deleteTrack(id) {
           await commitFiles(files, (idx) => { idx.tracks = idx.tracks.filter((t) => t.id !== id); return idx; }, 'Usunięto utwór');
         } catch (e) { return toast('Nie udało się usunąć: ' + e.message); }
       }
-      if (curId === id) { audio.pause(); }
+      if (curId === id) { if (TV.on) TV.play(false); else audio.pause(); }
       for (const p of S.pls.values()) if (p.tracks.includes(id)) { p.tracks = p.tracks.filter((x) => x !== id); await savePl(p, { quiet: true }); }
       S.queue = S.queue.filter((x) => x !== id); S.order = S.order.filter((x) => x !== id);
       if (curId === id) { curId = S.queue[S.qi] || null; if (curId) playAt(S.qi, { autoplay: false }); else { audio.removeAttribute('src'); audio.load(); } }
@@ -1971,6 +2110,7 @@ function confirmLogout() {
     'Wyloguj', () => logout());
 }
 async function logout(msg) {
+  if (TV.on) TV.stop();
   audio.pause();
   audio.removeAttribute('src');
   curId = null; S.priv = null; S.token = null; S.queue = []; S.order = [];
@@ -2001,8 +2141,8 @@ function onKey(e) {
   if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); toggle(); }
   else if (e.key === 'ArrowRight' && e.shiftKey) next(true);
   else if (e.key === 'ArrowLeft' && e.shiftKey) prev();
-  else if (e.key === 'ArrowRight') { audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 10); onTime(); }
-  else if (e.key === 'ArrowLeft') { audio.currentTime = Math.max(0, audio.currentTime - 10); onTime(); }
+  else if (e.key === 'ArrowRight') seekTo(curTime() + 10);
+  else if (e.key === 'ArrowLeft') seekTo(curTime() - 10);
   else if (e.key === 'Escape') { if (!$('#sheet').hidden || !$('#full').hidden) history.back(); }
 }
 

@@ -1,0 +1,291 @@
+// Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
+// Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
+// bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
+import * as K from './crypto.js?v=1.1.0';
+
+const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
+const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
+const MAX_ITEMS = 60, BEFORE = 10;       // ile utworów naraz trafia na telewizor
+const MAX_BYTES = 56000;                 // jedna wiadomość do telewizora może mieć najwyżej 64 kB
+
+export const castable = () => 'PresentationRequest' in window;   // Chrome i pokrewne (komputer, Android)
+
+// app: { S, headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(), onEnd({time, playing, user}) }
+export function createTV(app) {
+  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, duration: 0, volume: 1, muted: false, canVolume: true };
+  const S = app.S;
+  let ctx = null, player = null, ctl = null;
+  let watched = null, curItem = null, loadNo = 0, count = Infinity, userStop = false, volAt = 0, seekAt = 0;
+  const M = () => chrome.cast.media;
+  const session = () => (ctx ? ctx.getCurrentSession() : null);
+  const media = () => { const s = session(); return s ? s.getMediaSession() : null; };
+  const why = (e) => String((e && (e.code || e.description || e.message)) || e || 'nieznany błąd');
+
+  // -------------------------------------------------------------- klucze do pojedynczych plików
+  let keys = null, warming = null;
+  async function prepare(list) {
+    if (!keys) keys = (await app.kvGet('tvkeys')) || {};
+    const work = list.filter((m) => m && m.source !== 'local' && (!keys[m.id] || keys[m.id].u !== (m.u || 0)));
+    if (!work.length) return;
+    const one = async (m, part) => K.toB64u(await K.contentKey(await app.headOf(`t/${m.id}.${part}`), S.priv, S.pub));
+    const run = async () => {
+      while (work.length) {
+        const m = work.shift();
+        try { keys[m.id] = { u: m.u || 0, a: await one(m, 'a'), c: m.cover ? await one(m, 'c').catch(() => null) : null }; }
+        catch (e) { console.warn('tv klucz', m.id, e); }
+      }
+    };
+    await Promise.all([run(), run(), run(), run(), run(), run()]);
+    await app.kvPut('tvkeys', keys);
+  }
+  // Z wyprzedzeniem, żeby po wybraniu telewizora muzyka ruszyła od razu.
+  function warm() {
+    if (warming || !tv.devices || !navigator.onLine || !S.priv) return;
+    warming = prepare([...S.tracks.values()]).catch((e) => console.warn('tv klucze', e)).finally(() => { warming = null; });
+  }
+
+  // -------------------------------------------------------------- kolejka dla telewizora
+  function item(id) {
+    const m = S.tracks.get(id), k = keys && keys[id];
+    if (!m || !k || !k.a) return null;
+    const info = new (M().MediaInfo)(`${RELAY}${id}.${m.mime === 'audio/mpeg' ? 'mp3' : 'm4a'}?k=${k.a}`, m.mime || 'audio/mp4');
+    info.streamType = M().StreamType.BUFFERED;
+    if (m.duration) info.duration = m.duration;
+    const md = new (M().MusicTrackMediaMetadata)();
+    md.title = m.title;
+    md.artist = m.artist || m.album || 'Muzyka';
+    if (m.album) md.albumName = m.album;
+    if (k.c) md.images = [new chrome.cast.Image(`${RELAY}${id}.jpg?k=${k.c}`)];
+    info.metadata = md;
+    info.customData = { id };
+    const q = new (M().QueueItem)(info);
+    q.autoplay = true; q.preloadTime = 20;
+    return q;
+  }
+  // Krótka lista idzie cała; z długiej — okno wokół bieżącego utworu (dalsze dokładamy w trakcie).
+  function pickWindow() {
+    const q = S.queue;
+    if (q.length <= MAX_ITEMS) return { ids: q.slice(), at: S.qi, whole: true };
+    const from = Math.max(0, S.qi - BEFORE);
+    const ids = q.slice(from, from + MAX_ITEMS);
+    if (S.repeat === 'all' && ids.length < MAX_ITEMS) ids.push(...q.slice(0, MAX_ITEMS - ids.length));
+    return { ids, at: S.qi - from, whole: false };
+  }
+  const isWhole = () => S.queue.length <= MAX_ITEMS;
+  const mode = () => { const R = M().RepeatMode; return S.repeat === 'one' ? R.SINGLE : S.repeat === 'all' && isWhole() ? R.ALL : R.OFF; };
+  const bytes = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
+
+  async function load({ at = 0, autoplay = true } = {}) {
+    const s = session(), m = S.tracks.get(S.queue[S.qi]);
+    if (!s || !m) return false;
+    if (m.source === 'local') { app.toast('„' + m.title + '” jest tylko na tym urządzeniu, telewizor go nie zagra.'); return false; }
+    const no = ++loadNo;
+    tv.loading = true; tv.playing = autoplay; tv.time = at; tv.duration = m.duration || 0;
+    app.onChange();
+    try {
+      const w = pickWindow();
+      await prepare(w.ids.map((id) => S.tracks.get(id)));
+      if (no !== loadNo || !tv.on) return false;
+      const items = [];
+      let start = -1;
+      w.ids.forEach((id, i) => { const q = item(id); if (!q) return; if (i === w.at) start = items.length; items.push(q); });
+      if (start < 0) throw new Error('nie mogę odczytać utworu z serwera');
+      while (items.length > start + 1 && bytes(items) > MAX_BYTES) items.pop();
+      const qd = new (M().QueueData)();
+      qd.name = (S.ctx && S.ctx.name) || 'Muzyka';
+      qd.items = items; qd.startIndex = start; qd.startTime = at; qd.repeatMode = mode();
+      const req = new (M().LoadRequest)(items[start].media);
+      req.autoplay = autoplay; req.currentTime = at; req.queueData = qd;
+      const err = await s.loadMedia(req);
+      if (err) throw err;
+      if (no !== loadNo) return false;
+      count = items.length; curItem = null;
+      tv.loading = false;
+      watch(); app.onChange();
+      return true;
+    } catch (e) {
+      console.warn('tv load', e);
+      if (no === loadNo) { tv.loading = false; tv.playing = false; app.onChange(); app.toast('Telewizor nie wczytał utworu (' + why(e) + ').'); }
+      return false;
+    }
+  }
+
+  // Zmiana kolejności bez przerywania bieżącego utworu. Gdy telewizor nie podał całej listy — wczytanie od nowa w tym samym miejscu.
+  let syncing = Promise.resolve();
+  const sync = () => { syncing = syncing.then(doSync).catch((e) => console.warn('tv kolejka', e)); return syncing; };
+  async function doSync() {
+    const md = media();
+    if (!tv.on || tv.loading || !md || md.playerState === 'IDLE') return;
+    const w = pickWindow(), next = w.ids.slice(w.at + 1);
+    await prepare(next.map((id) => S.tracks.get(id)));
+    const have = md.items || [], at = have.findIndex((i) => i.itemId === md.currentItemId);
+    if (at < 0 || have.length < count) return void (await load({ at: tv.time, autoplay: tv.playing }));
+    const drop = have.slice(at + 1).map((i) => i.itemId);
+    const add = next.map(item).filter(Boolean);
+    while (add.length && bytes(add) > MAX_BYTES) add.pop();
+    if (drop.length) await new Promise((ok, no) => md.queueRemoveItems(new (M().QueueRemoveItemsRequest)(drop), ok, no));
+    if (add.length) await new Promise((ok, no) => md.queueInsertItems(new (M().QueueInsertItemsRequest)(add), ok, no));
+    count = at + 1 + add.length;
+    await setRepeat();
+  }
+  function setRepeat() {
+    const md = media();
+    return md ? new Promise((ok) => md.queueSetRepeatMode(mode(), ok, ok)) : Promise.resolve();
+  }
+
+  // -------------------------------------------------------------- co teraz gra telewizor
+  const idOf = (md) => {
+    const it = (md.items || []).find((i) => i.itemId === md.currentItemId);
+    const info = (it && it.media) || md.media;
+    if (info && info.customData && info.customData.id) return info.customData.id;
+    const x = info && String(info.contentId || '').match(/\/(t[0-9a-f]{10})\./);
+    return x ? x[1] : null;
+  };
+  function watch() {
+    const md = media();
+    if (md && md !== watched) {
+      watched = md;
+      md.addUpdateListener((alive) => { if (watched !== md) return; if (alive && md.playerState !== 'IDLE') pull(); else gone(md); });
+    }
+    pull();
+  }
+  function pull() {
+    const md = media();
+    if (!tv.on || tv.loading || !md || md.playerState === 'IDLE') return;
+    if (md.currentItemId !== curItem) {
+      const id = idOf(md);
+      if (id && S.tracks.has(id)) {
+        const moved = curItem !== null;
+        curItem = md.currentItemId;
+        tv.duration = S.tracks.get(id).duration || (md.media && md.media.duration) || 0;
+        if (moved) tv.time = 0;
+        app.onTrack(id);
+        if (moved && !isWhole()) { clearTimeout(pull.t); pull.t = setTimeout(sync, 3000); }
+      }
+    }
+    tv.playing = md.playerState !== 'PAUSED';
+    app.onChange();
+  }
+  // Telewizor stanął: koniec kolejki, błąd albo tylko przerwa na wczytanie następnego utworu (wtedy czekamy).
+  let goneT = 0;
+  function gone(md, tries = 0) {
+    clearTimeout(goneT);
+    goneT = setTimeout(() => {
+      if (!tv.on || tv.loading) return;
+      const now = media();
+      if (now && now.playerState !== 'IDLE') return watch();
+      const more = S.repeat !== 'off' || S.qi < S.queue.length - 1;
+      if (more && md.idleReason !== 'ERROR' && tries < 8) return gone(md, tries + 1);
+      watched = null; curItem = null; tv.playing = false; tv.time = 0;
+      if (md.idleReason === 'ERROR') app.toast('Telewizor nie może odtworzyć tego utworu.');
+      else if (!more) app.onFinish();
+      app.onChange();
+    }, 900);
+  }
+  function readPlayer() {
+    // chwilę po ruszeniu suwaka telewizor podaje jeszcze stare wartości — wtedy ich nie bierzemy
+    if (Date.now() - volAt > 1500) { tv.volume = player.volumeLevel; tv.muted = player.isMuted; }
+    tv.canVolume = player.canControlVolume !== false;
+    if (!player.isMediaLoaded || tv.loading || Date.now() - seekAt < 1200) return;
+    tv.time = player.currentTime || 0;
+    if (player.duration) tv.duration = player.duration;
+  }
+
+  // -------------------------------------------------------------- połączenie
+  function started(resumed) {
+    const s = session(), dev = s && s.getCastDevice();
+    resumed = resumed || tv.hasMedia();
+    tv.on = true; tv.name = (dev && dev.friendlyName) || 'telewizor';
+    watched = null; curItem = null; userStop = false; count = Infinity;
+    if (s) s.addEventListener(cast.framework.SessionEventType.MEDIA_SESSION, watch);
+    readPlayer();
+    app.onStart({ resumed });
+    if (resumed) watch();
+    app.onChange();
+  }
+  function ended() {
+    const last = { time: tv.time, playing: tv.playing, user: userStop };
+    Object.assign(tv, { on: false, playing: false, loading: false, name: '', time: 0 });
+    loadNo++; watched = null; curItem = null; userStop = false;
+    app.onEnd(last);
+    app.onChange();
+  }
+  function init() {
+    const F = cast.framework, E = F.RemotePlayerEventType, X = F.SessionState;
+    ctx = F.CastContext.getInstance();
+    player = new F.RemotePlayer();
+    ctl = new F.RemotePlayerController(player);
+    const devices = () => { tv.devices = ctx.getCastState() !== F.CastState.NO_DEVICES_AVAILABLE; if (tv.devices) setTimeout(warm, 1500); app.onChange(); };
+    ctx.addEventListener(F.CastContextEventType.CAST_STATE_CHANGED, devices);
+    ctx.addEventListener(F.CastContextEventType.SESSION_STATE_CHANGED, (e) => {
+      if (e.sessionState === X.SESSION_STARTED) started(false);
+      else if (e.sessionState === X.SESSION_RESUMED) started(true);
+      else if (e.sessionState === X.SESSION_ENDED && tv.on) ended();
+    });
+    ctl.addEventListener(E.CURRENT_TIME_CHANGED, () => { if (tv.on) { readPlayer(); app.onTime(); } });
+    for (const n of [E.IS_PAUSED_CHANGED, E.PLAYER_STATE_CHANGED, E.IS_MEDIA_LOADED_CHANGED, E.MEDIA_INFO_CHANGED, E.VOLUME_LEVEL_CHANGED, E.IS_MUTED_CHANGED, E.CAN_CONTROL_VOLUME_CHANGED]) {
+      ctl.addEventListener(n, () => { if (!tv.on) return; readPlayer(); watch(); app.onChange(); });
+    }
+    ctx.setOptions({ receiverApplicationId: M().DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED, language: 'pl' });
+    tv.ready = true;
+    devices();
+  }
+  let booting = null;
+  tv.boot = () => {
+    if (tv.ready) return Promise.resolve(true);
+    if (!castable() || !navigator.onLine) return Promise.resolve(false);
+    booting = booting || new Promise((done) => {
+      window.__onGCastApiAvailable = (yes) => { try { if (yes && !tv.ready) init(); } catch (e) { console.warn('tv start', e); } done(tv.ready); };
+      const s = document.createElement('script');
+      s.src = SDK; s.async = true;
+      s.onerror = () => { s.remove(); done(false); };
+      document.head.append(s);
+      setTimeout(() => done(tv.ready), 15000);
+    }).then((ok) => { if (!ok) booting = null; return ok; });
+    return booting;
+  };
+  // Okno wyboru telewizora (musi wyjść prosto z dotknięcia przycisku).
+  tv.pick = async () => {
+    let c = null;
+    try { c = await ctx.requestSession(); } catch (e) { c = e; }
+    if (!c) return true;
+    c = why(c);
+    if (c === 'cancel') return false;
+    app.toast(/unavailable|timeout/.test(c) ? 'Telewizor nie odpowiada. Włącz go i spróbuj jeszcze raz.' : 'Nie udało się połączyć z telewizorem (' + c + ').');
+    return false;
+  };
+  tv.stop = () => { userStop = true; if (ctx) ctx.endCurrentSession(true); };
+
+  // -------------------------------------------------------------- sterowanie
+  tv.load = load;
+  tv.sync = sync;
+  tv.repeat = setRepeat;
+  tv.forget = () => { keys = null; };
+  tv.hasMedia = () => { const md = media(); return !!md && md.playerState !== 'IDLE'; };
+  tv.play = (on = true) => {
+    if (!ctl || tv.loading) return;
+    if (player.isPaused === !on) return;
+    tv.playing = on; ctl.playOrPause(); app.onChange();
+  };
+  tv.seek = (t) => { if (!ctl) return; seekAt = Date.now(); tv.time = Math.max(0, t); player.currentTime = tv.time; ctl.seek(); app.onTime(); };
+  // Skok do utworu, który telewizor już ma w kolejce (bez ponownego wczytywania).
+  tv.jump = (id) => {
+    const md = media();
+    if (!md || md.playerState === 'IDLE' || tv.loading) return Promise.resolve(false);
+    const have = md.items || [], at = have.findIndex((i) => i.itemId === md.currentItemId);
+    const is = (i) => i && i.media && i.media.customData && i.media.customData.id === id;
+    const hit = have.slice(at + 1).find(is) || have.slice(0, Math.max(0, at)).reverse().find(is);
+    if (!hit) return Promise.resolve(false);
+    return new Promise((ok) => md.queueJumpToItem(hit.itemId, () => ok(true), () => ok(false)));
+  };
+  let volT = 0;
+  tv.setVolume = (v) => {
+    if (!ctl) return;
+    volAt = Date.now(); tv.volume = v;
+    if (tv.muted && v > 0) { tv.muted = false; ctl.muteOrUnmute(); }
+    clearTimeout(volT);
+    volT = setTimeout(() => { player.volumeLevel = v; ctl.setVolumeLevel(); }, 90);
+  };
+  tv.mute = () => { if (ctl) { volAt = Date.now(); tv.muted = !tv.muted; ctl.muteOrUnmute(); app.onChange(); } };
+  return tv;
+}

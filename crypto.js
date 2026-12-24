@@ -113,5 +113,15 @@ export async function open(buf, privKey, myPub) {
   return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv }, await fileKey(shared, ephPub, myPub), u.subarray(81)));
 }
 
+// Klucz do jednego pliku, bez dostępu do reszty (dla telewizora). Wystarczy początek zaszyfrowanego pliku (81 B).
+export async function contentKey(head, privKey, myPub) {
+  const u = head instanceof Uint8Array ? head : new Uint8Array(head);
+  if (u.length < 81 || td.decode(u.slice(0, 4)) !== 'FBM1') throw new Error('Nieznany format pliku.');
+  const ephPub = u.slice(4, 69);
+  const eph = await subtle.importKey('raw', ephPub, EC, false, []);
+  const shared = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: eph }, privKey, 256));
+  return new Uint8Array(await subtle.digest('SHA-256', concat(MAGIC, shared, ephPub, myPub)));
+}
+
 export const sealJSON = (obj, pub) => seal(te.encode(JSON.stringify(obj)), pub);
 export const openJSON = async (buf, key, pub) => JSON.parse(td.decode(await open(buf, key, pub)));

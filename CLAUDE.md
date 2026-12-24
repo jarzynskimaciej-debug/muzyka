@@ -1,6 +1,6 @@
 # Muzyka — prywatny odtwarzacz Macieja (muzyka.fbcontrol.pl)
 
-Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `sw.js`.
+Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `tv.js`, `sw.js`.
 Adres: https://muzyka.fbcontrol.pl (CNAME w Cloudflare → jarzynskimaciej-debug.github.io). Repo jest publiczne,
 dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowany** — bez hasła nic z niego nie wynika.
 
@@ -39,7 +39,18 @@ W Chrome Macieja: gemini.google.com/app → „+” → „Twórz muzykę” →
 W poleceniu pisać: „z moim własnym, oryginalnym tekstem, tekst jest nowy, użyj go w całości”. NIE pisać „słowo w słowo” — Gemini uznaje wtedy tekst za
 chroniony i śpiewa coś innego. Pobranie: przycisk ↓ na okładce → „Wideo” (pełna jakość 192 kb/s, z tagami i napisami, plik trafia na Pulpit).
 Napisy w pliku (ścieżka `s:0`) pokazują, co naprawdę zaśpiewano — porównać z tekstem. Maciej nie chce ballad ani balladowego rocka (24.12.2026).
+Co mu się podobało: wesołe historyjki z puentą (karp w wannie), rymy płynne, linijki po 8 sylab, tempo ok. 92–100. Czego nie chce: „za dużo basu, za dużo instrumentów” —
+pisać w stylu „bardzo mało instrumentów: tylko X i Y; bez basu, bez perkusji, bez syntezatorów; to nie jest ballada” (24.12.2026). Każda następna ma być inna, nie to samo w kółko.
 Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://gemini.google.com/app/7fd0538db40e6f92, poziom myślenia „Podstawowy”.
+
+## Telewizor (tv.js + tv/worker.js)
+- Ikonka telewizora na pasku i w pełnym ekranie → Google Cast (Chromecast, Google TV, Android TV), domyślny odbiornik Google. Telewizor dostaje kolejkę
+  (do 60 utworów naraz, `LoadRequest.queueData`) i gra ją sam — telefon może zgasnąć. Na iPhonie ten sam przycisk otwiera AirPlay.
+- Telewizor nie odszyfruje naszych plików, więc pobiera je przez Cloudflare Worker `muzyka-tv` (konto Macieja, plan darmowy, od 24.12.2026):
+  `https://muzyka-tv.jarzynskimaciej.workers.dev/<id>.m4a?k=<klucz>` (okładka: `.jpg`). Klucz pasuje tylko do jednego pliku; liczy go odtwarzacz
+  (`contentKey` z pierwszych 81 B pliku), trzyma w IndexedDB `kv/tvkeys`. Hasło nie opuszcza urządzenia, Worker niczego nie zapisuje.
+- Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
+- W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
 ## Aplikacja na Androida (Muzyka.apk)
 - Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle).
@@ -51,5 +62,5 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
-- Po zmianie `app.js`/`style.css`/`crypto.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, import w app.js, `V` i `SHELL` w sw.js.
+- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js i tv.js, `V` i `SHELL` w sw.js.
 - Teksty po polsku, prosto.
