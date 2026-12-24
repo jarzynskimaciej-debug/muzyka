@@ -1,12 +1,14 @@
-import * as K from './crypto.js?v=1.2.2';
-import { createTV, castable } from './tv.js?v=1.2.2';
+import * as K from './crypto.js?v=1.3.0';
+import { createTV, castable } from './tv.js?v=1.3.0';
 
-const VERSION = '1.2.2';
+const VERSION = '1.3.0';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
 const td = new TextDecoder();
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_BIG = /FBControlTV/.test(navigator.userAgent) || new URLSearchParams(location.search).has('tv');   // aplikacja na telewizorze
+let EK = null;   // ekran telewizora (ekran.js)
 const IS_ANDROID = /Android/.test(navigator.userAgent);
 const ACCENTS = [
   ['zloty', 'Złoty', '#dcb766'],
@@ -374,8 +376,14 @@ async function wipeLocal() {
 // ---------------------------------------------------------------- start
 boot().catch(fatal);
 
+async function bigScreen() {
+  const { createEkran } = await import('./ekran.js?v=' + VERSION);
+  EK = createEkran({ S, h, ic, fmt, toast, base: BASE, coverUrl, colorOf, subOf, libIds, playlists, plIds, startList, toggle, next, prev, seekTo, curTime, curDur, isPlaying, curId: () => curId,
+    gateError: (t) => { const e = $('.gate-err'); if (e) e.textContent = t; } });
+}
 async function boot() {
   loadSettings();
+  if (IS_BIG) { await bigScreen(); }
   applyAccent();
   S.canVolume = detectVolume();
   try { await DB.open(); } catch (e) { return fatal(new Error('Ta przeglądarka nie pozwala zapisywać danych (może tryb prywatny). ' + (e.message || ''))); }
@@ -490,6 +498,11 @@ function showLogin(msg) {
     err, btn,
     h('p', { class: 'gate-note' }, 'Po zalogowaniu utwory pobierają się na to urządzenie i grają też bez internetu.'));
   root.replaceChildren(h('div', { class: 'gate' }, form));
+  if (EK) EK.gate(form, async (saved) => {
+    if (saved.pub !== S.keyinfo.pub) throw new Error('inna biblioteka');
+    S.remember = true;
+    await DB.put('kv', saved, 'key'); await useKey(saved); await enterApp();
+  }).catch((e) => console.warn('ekran logowania', e));
   setTimeout(() => $('#pw') && $('#pw').focus(), 50);
 }
 
@@ -1041,6 +1054,7 @@ function onTime() {
   for (const el of $$('.js-dur')) el.textContent = fmt(d);
   for (const el of $$('.js-seek')) { el.value = d ? Math.round((t / d) * 1000) : 0; el.style.setProperty('--p', (d ? (t / d) * 100 : 0) + '%'); }
   for (const el of $$('.js-line')) el.style.setProperty('--p', (d ? (t / d) * 100 : 0) + '%');
+  if (EK) EK.time();
   if ('mediaSession' in navigator && d && isFinite(d) && navigator.mediaSession.setPositionState) {
     try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(t, d), playbackRate: audio.playbackRate || 1 }); } catch {}
   }
@@ -1113,6 +1127,7 @@ function showApp() {
   buildBar();
   route();
   if (st && S.queue.length) { curId = S.queue[S.qi]; restoreTrack(st.t || 0); }
+  if (EK) { audio.volume = 1; if (S.repeat === 'off') S.repeat = 'all'; EK.mount(); return; }
   document.addEventListener('keydown', onKey);
   setTimeout(() => { if (S.priv) TV.boot(); }, 2500);
 }
@@ -1144,10 +1159,12 @@ function parseRoute() {
   if (a === 'na-urzadzeniu') return { name: 'local' };
   if (a === 'ustawienia') return { name: 'settings' };
   if (a === 'p' && b) return { name: 'pl', id: decodeURIComponent(b) };
+  if (a === 'tv' && b) return { name: 'home', tv: hsh.slice(3) };
   return { name: 'home' };
 }
 function route() {
   const r = parseRoute();
+  if (r.tv) { history.replaceState(null, '', '#/'); setTimeout(() => loginTV(r.tv), 300); }
   const changed = r.name !== S.route.name || r.id !== S.route.id;
   S.route = r;
   if (changed) S.editPl = false;
@@ -1164,6 +1181,7 @@ function renderAll() {
   renderBar();
   renderFull();
   renderStatus();
+  if (EK) EK.render();
 }
 
 // ---------------------------------------------------------------- listy
@@ -1536,6 +1554,7 @@ function renderBar() {
 }
 function renderPlayState() {
   const playing = isPlaying();
+  if (EK) EK.render();
   for (const b of $$('.js-pp')) {
     b.replaceChildren(ic(playing ? 'pause' : 'play', b.classList.contains('big') ? 34 : b.classList.contains('mini-pp') ? 26 : 22));
     b.setAttribute('aria-label', playing ? 'Wstrzymaj' : 'Odtwórz');
@@ -1566,7 +1585,7 @@ function renderPlayState() {
     // odśwież ikonki szybkich kafelków
   }
 }
-function renderNow() { renderBar(); renderFull(); }
+function renderNow() { renderBar(); renderFull(); if (EK) EK.render(); }
 
 // ---------------------------------------------------------------- pełny ekran odtwarzacza
 function openFull() {
@@ -1686,6 +1705,24 @@ function tvHelp(search) {
       h('button', { class: 'pill ghost sm', onclick: () => closeSheet() }, 'Zamknij'),
       search ? h('button', { class: 'pill sm', onclick: () => { closeSheet(); TV.pick(); } }, 'Szukaj jeszcze raz') : null),
     info));
+}
+
+// Kod QR z telewizora: #/tv/<adres w domowej sieci>/<klucz publiczny telewizora>. Po zgodzie telewizor dostaje klucz biblioteki.
+async function loginTV(x) {
+  const m = x.match(/^((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))[\d.]*:\d{2,5})\/([A-Za-z0-9_-]{87})$/);
+  if (!m) return toast('Ten kod z telewizora jest niepełny. Zeskanuj go jeszcze raz.');
+  const pub = K.fromB64(m[2]);
+  const { checkCode } = await import('./ekran-kod.js?v=' + VERSION);
+  sheet('Zalogować telewizor?', h('div', { class: 'prompt' },
+    h('p', {}, 'Telewizor dostanie dostęp do całej Twojej muzyki. Zgódź się tylko wtedy, gdy stoi przed Tobą i pokazuje ten kod kontrolny:'),
+    h('p', { class: 'tv-kod' }, await checkCode(pub)),
+    h('div', { class: 'row-btns end' },
+      h('button', { class: 'pill ghost sm', onclick: () => closeSheet() }, 'Anuluj'),
+      h('button', { class: 'pill sm', onclick: async () => {
+        const saved = await DB.get('kv', 'key') || JSON.parse(sessionStorage.getItem('mzk.key') || 'null');
+        if (!saved) return toast('Najpierw zaloguj się w Muzyce na tym telefonie.');
+        location.href = 'http://' + m[1] + '/l?d=' + K.toB64u(await K.sealJSON({ d: saved.d, pub: saved.pub }, pub));
+      } }, 'Zaloguj telewizor'))));
 }
 
 // ---------------------------------------------------------------- nakładki (arkusze) i historia

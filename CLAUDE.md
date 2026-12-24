@@ -1,6 +1,6 @@
 # Muzyka — prywatny odtwarzacz Macieja (muzyka.fbcontrol.pl)
 
-Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `tv.js`, `sw.js`.
+Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `tv.js`, `ekran.js` (telewizor), `sw.js`.
 Adres: https://muzyka.fbcontrol.pl (CNAME w Cloudflare → jarzynskimaciej-debug.github.io). Repo jest publiczne,
 dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowany** — bez hasła nic z niego nie wynika.
 
@@ -60,7 +60,8 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
   (`contentKey` z pierwszych 81 B pliku), trzyma w IndexedDB `kv/tvkeys`. Hasło nie opuszcza urządzenia, Worker niczego nie zapisuje.
 - Plan darmowy daje 10 ms procesora na żądanie; utwór 4 MB zajmuje ok. 5 ms (zmierzone). Pliki powyżej ok. 8 MB (duże MP3) przy dodawaniu przekodować do AAC 192 kb/s.
 - Gdy telewizor nie gra: dash.cloudflare.com → muzyka-tv → Observability — widać każde pobranie przez telewizor (status 200/206 = serwis działa).
-  Prawdziwego grania na telewizorze jeszcze nie sprawdzono (24.12.2026, noc, telewizor wyłączony) — próba była na udawanym odbiorniku.
+  Na telewizorze Macieja (Android TV) gra naprawdę od 24.12.2026, pauza pilotem działa. Napisu „Default Media Receiver” ani klawiszy pilota
+  w odbiorniku Google nie da się zmienić bez płatnej rejestracji (5 USD) — Maciej odmówił stanowczo, NIE proponować. Zamiast tego jest własna aplikacja (niżej).
 - Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
 - W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
@@ -72,7 +73,19 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 - Klucza podpisu nie ma w repozytorium. Gdy zginie: nowy klucz, nowy odcisk w assetlinks.json, Maciej odinstalowuje starą i instaluje nową
   (nic nie traci, dane są w Chrome).
 
+## Aplikacja na telewizor „FBControl Player” (tv.apk, od 1.3.0, 24.12.2026)
+- Adres: https://muzyka.fbcontrol.pl/tv.apk (w telewizorze: aplikacja Downloader). Źródła: `android-tv/`, budowanie: `android-tv/zbuduj.sh`, ten sam klucz podpisu co telefon.
+  To zwykły WebView z dopiskiem `FBControlTV/1.0` w nazwie przeglądarki; pokazuje tę samą stronę w trybie dużego ekranu. Zmiana wyglądu NIE wymaga nowego APK
+  (przy zmianie Javy podbić `versionCode`).
+- Duży ekran: `ekran.js`, `ekran.css` (włącza się przy tym dopisku albo `?tv` w adresie — tak można obejrzeć w przeglądarce, klawisze jak na pilocie).
+  Pilot: lewo/prawo = poprzednia/następna, przytrzymanie = przewijanie, OK = pauza, góra/dół = playlisty, Wstecz = zamknij listę / wyjdź; klawisze ⏯ ⏭ ⏮ też.
+  Po 10 s znikają podpowiedzi, po dalszych 80 s ekran ciemnieje i obraz wędruje (ochrona matrycy).
+- Most `window.FBTV` (Java → strona): `listen, stop, mode, awake, exit`; strona → `window.__pilot(nazwa, wciśnięty, powtórzenie)`, `window.__telefon(dane)`.
+- Logowanie bez wpisywania hasła: telewizor pokazuje kod QR `#/tv/<adres w domowej sieci>/<jednorazowy klucz publiczny>` i 4-cyfrowy kod kontrolny (`ekran-kod.js`);
+  telefon z zalogowaną Muzyką szyfruje klucz biblioteki tylko dla tego telewizora i otwiera `http://192.168…:8099/l?d=…`. Nic nie idzie przez internet.
+- Sprawdzone w przeglądarce udającej telewizor; na prawdziwym telewizorze jeszcze nie (24.12.2026).
+
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
-- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
+- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
 - Teksty po polsku, prosto.

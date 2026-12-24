@@ -1,0 +1,54 @@
+/* „FBControl Player” na telewizorze: 960×540 px w układzie strony (ekran 1920×1080). Margines 5% na obcinanie brzegów. */
+.duzy { cursor: none; }
+.duzy body { overflow: hidden; background: #000; }
+.duzy .shell, .duzy .full, .duzy .sheet-wrap { display: none !important; }
+.duzy .toasts { z-index: 90; bottom: 6vh; }
+.ek { --tint: #333; position: fixed; inset: 0; z-index: 50; background: #0b0b0b; background: linear-gradient(120deg, var(--tint) 0, #101010 78%); color: #fff; transition: opacity 1.5s; }
+.ek-drift { position: absolute; inset: 0; padding: 5vh 5vw; display: grid; grid-template-rows: auto 1fr auto; }
+.ek-top { display: flex; align-items: center; gap: 1.2vw; font-size: 2vw; }
+.ek-top img { height: 6.4vh; width: auto; }
+.ek-top b { font-weight: 700; color: #dcb766; }
+.ek-ctx { margin-left: auto; color: rgba(255, 255, 255, .7); }
+.ek-now { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4.5vw; align-items: center; min-height: 0; }
+.ek-art { width: 54vh; height: 54vh; object-fit: cover; border-radius: 1vw; box-shadow: 0 2vh 6vh rgba(0, 0, 0, .5); }
+.ek-title { font-size: 4.4vw; line-height: 1.08; font-weight: 800; letter-spacing: -.02em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: .06em; }
+.ek-sub { margin-top: 1.2vh; font-size: 2.2vw; color: rgba(255, 255, 255, .75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ek-line { margin-top: 5vh; height: .8vh; border-radius: 1vh; background: rgba(255, 255, 255, .25); overflow: hidden; }
+.ek-line i { display: block; height: 100%; background: #dcb766; transform: scaleX(0); transform-origin: left; }
+.ek-times { margin-top: 1.4vh; display: flex; justify-content: space-between; font-size: 1.8vw; color: rgba(255, 255, 255, .75); font-variant-numeric: tabular-nums; }
+.ek-state { color: #dcb766; font-weight: 700; }
+.ek-next { margin-top: 3vh; font-size: 1.8vw; color: rgba(255, 255, 255, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em; }
+.ek-hint { display: flex; gap: 2.6vw; font-size: 1.7vw; color: rgba(255, 255, 255, .75); transition: opacity .6s; }
+.ek-hint span { display: flex; align-items: center; gap: .8vw; }
+.ek-hint kbd { font: inherit; font-weight: 700; color: #fff; background: rgba(255, 255, 255, .16); border-radius: .5vw; padding: .3vh .9vw; }
+.ek.cicho .ek-hint { opacity: 0; }
+.ek.spi { opacity: .55; }
+.ek.spi .ek-drift { animation: ek-wedruj 180s ease-in-out infinite alternate; }
+@keyframes ek-wedruj { 0% { transform: translate(-1.5vw, -2vh); } 33% { transform: translate(1.5vw, -1vh); } 66% { transform: translate(-1vw, 2vh); } 100% { transform: translate(1.5vw, 2vh); } }
+
+.ek-list { position: absolute; inset: 0; display: grid; grid-template-columns: 30vw minmax(0, 1fr); gap: 2vw; padding: 5vh 5vw; background: rgba(8, 8, 8, .94); }
+.ek-col { overflow: hidden; display: flex; flex-direction: column; gap: .6vh; padding: .5vh .3vw; }
+.ek-row { flex: none; display: flex; align-items: center; gap: 1.2vw; min-height: 9vh; padding: .8vh 1.2vw; border-radius: .8vw; font-size: 2vw; color: rgba(255, 255, 255, .85); }
+.ek-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; white-space: nowrap; overflow: hidden; }
+.ek-row b, .ek-row em, .ek-col.a .ek-row > span { font-style: normal; overflow: hidden; text-overflow: ellipsis; display: block; }
+.ek-row b { font-weight: 700; }
+.ek-row em { font-size: 1.5vw; opacity: .7; }
+.ek-row small { font-size: 1.6vw; opacity: .65; }
+.ek-row img { width: 7.4vh; height: 7.4vh; border-radius: .4vw; object-fit: cover; }
+.ek-row.wyb { background: rgba(255, 255, 255, .12); color: #fff; }
+.ek-row.gra b { color: #dcb766; }
+.ek-row.fok { background: #dcb766; color: #000; }
+.ek-row.fok b { color: #000; }
+
+.duzy .gate { padding: 4vh 5vw; }
+.ek-gate { display: flex; gap: 6vw; align-items: center; justify-content: center; }
+.ek-gate .gate-box { width: 340px; gap: 11px; }
+.ek-gate .gate-note, .ek-gate .check { display: none; }
+.ek-gate .gate-title { font-size: 22px; }
+.ek-gate .brand-logo { max-height: 90px; }
+.ek-qr { width: 330px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.ek-qr h2 { font-size: 22px; font-weight: 800; }
+.ek-qr svg { width: 250px; height: 250px; background: #fff; border-radius: 10px; }
+.ek-qr p { font-size: 15px; color: rgba(255, 255, 255, .8); line-height: 1.35; }
+.ek-check b { color: #dcb766; letter-spacing: .1em; }
+.duzy .gate :focus-visible { outline: 3px solid #dcb766; outline-offset: 3px; }
