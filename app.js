@@ -1,7 +1,7 @@
-import * as K from './crypto.js?v=1.2.1';
-import { createTV, castable } from './tv.js?v=1.2.1';
+import * as K from './crypto.js?v=1.2.2';
+import { createTV, castable } from './tv.js?v=1.2.2';
 
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);

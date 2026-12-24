@@ -1,6 +1,6 @@
 // Strona dla osoby, która dostała link do jednego utworu. Bez hasła i bez dostępu do reszty biblioteki:
 // kod z adresu (po #, nie trafia na serwer) otwiera plik z kluczami tylko do tego utworu.
-import * as K from '../crypto.js?v=1.2.1';
+import * as K from '../crypto.js?v=1.2.2';
 
 const $ = (id) => document.getElementById(id);
 const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 19h4V5H6v14zm8-14v14h4V5h-4z';

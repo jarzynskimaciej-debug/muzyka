@@ -1,7 +1,7 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.2.1';
+import * as K from './crypto.js?v=1.2.2';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -53,8 +53,10 @@ export function createTV(app) {
     if (m.duration) info.duration = m.duration;
     const md = new (M().MusicTrackMediaMetadata)();
     md.title = m.title;
-    md.artist = m.artist || m.album || 'Muzyka';
-    if (m.album) md.albumName = m.album;
+    // Telewizor pokazuje tytuł, wykonawcę i album. Wykonawcy zwykle nie ma, więc w jego miejscu jest album,
+    // a w miejscu albumu nazwa odtwarzacza (odbiornik Google przedstawia się jako „Default Media Receiver”).
+    if (m.artist || m.album) md.artist = m.artist || m.album;
+    md.albumName = 'FBControl Player';
     if (k.c) md.images = [new chrome.cast.Image(`${RELAY}${id}.jpg?k=${k.c}`)];
     info.metadata = md;
     info.customData = { id };
