@@ -1,7 +1,7 @@
-import * as K from './crypto.js?v=1.2.0';
-import { createTV, castable } from './tv.js?v=1.2.0';
+import * as K from './crypto.js?v=1.2.1';
+import { createTV, castable } from './tv.js?v=1.2.1';
 
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -320,7 +320,8 @@ async function readData(path, { fresh = false } = {}) {
 }
 // Pierwsze 81 B zaszyfrowanego pliku — tyle wystarczy, żeby policzyć klucz do tego jednego pliku (dla telewizora).
 async function headOf(path) {
-  const r = await fetch(dataUrl(path), { headers: { Range: 'bytes=0-80' } });
+  // no-store: Chrome potrafi oddać z pamięci ucięty kawałek (66 B zamiast 81), a wtedy nie da się policzyć klucza
+  const r = await fetch(dataUrl(path), { headers: { Range: 'bytes=0-80' }, cache: 'no-store' });
   if (!r.ok) throw new Error('Serwer odpowiedział ' + r.status);
   const rd = r.body.getReader();
   let u = new Uint8Array(0);
