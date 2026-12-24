@@ -83,6 +83,9 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 - Most `window.FBTV` (Java → strona): `listen, stop, mode, awake, exit`; strona → `window.__pilot(nazwa, wciśnięty, powtórzenie)`, `window.__telefon(dane)`.
 - Logowanie bez wpisywania hasła: telewizor pokazuje kod QR `#/tv/<adres w domowej sieci>/<jednorazowy klucz publiczny>` i 4-cyfrowy kod kontrolny (`ekran-kod.js`);
   telefon z zalogowaną Muzyką szyfruje klucz biblioteki tylko dla tego telewizora i otwiera `http://192.168…:8099/l?d=…`. Nic nie idzie przez internet.
+- Instalacja: Maciej nie chce sam przeklikiwać telewizora. `android-tv/laptop/Telewizor.bat` (kopia na Pulpicie laptopa, uruchamia ją ON) łączy się z telewizorem jak
+  aplikacja Google TV (biblioteka androidtvremote2), otwiera sklep, Downloader i wpisuje adres; zgody klika on. Gdy coś nie wyjdzie, zostaje `Telewizor_dziennik.txt` na Pulpicie.
+  Telewizora nie ma na koncie Google Play jarzynskimaciej@gmail.com (24.12.2026), więc zdalna instalacja ze sklepu odpada.
 - Sprawdzone w przeglądarce udającej telewizor; na prawdziwym telewizorze jeszcze nie (24.12.2026).
 
 ## Zasady
