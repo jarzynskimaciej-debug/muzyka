@@ -25,7 +25,8 @@ const CS = { NO_DEVICES_AVAILABLE: 'NO_DEVICES_AVAILABLE', NOT_CONNECTED: 'NOT_C
 const CC = { CAST_STATE_CHANGED: 'caststatechanged', SESSION_STATE_CHANGED: 'sessionstatechanged' };
 
 // open(co): otwiera w aplikacji wybór telewizora ('wybierz' albo 'ostatni'); link(tak): aplikacja właśnie łączy się ponownie
-export function createMost({ open, link }) {
+// razem(o): wiadomości wspólnego słuchania (razem.js); known(wersja): aplikacja się odezwała
+export function createMost({ open, link, razem, known }) {
   let port = null, no = 1, session = null, md = null, base = 0, baseAt = 0, pick = null, linking = false;
   const waiting = new Map(), vol = { level: 1, muted: false, fixed: false };
   const send = (o) => { try { port.postMessage(JSON.stringify(o)); } catch (e) { console.warn('most', e); } };
@@ -126,7 +127,8 @@ export function createMost({ open, link }) {
   }
   function receive(o) {
     heard = Date.now();
-    if (o.v) out.version = o.v;
+    if (o.v && out.version !== o.v) { out.version = o.v; if (known) known(o.v); }
+    if (o.t === 'razem') return void (razem && razem(o));
     if (o.t === 'czesc') return hello();
     if (o.t === 'stan') {
       Object.assign(vol, { level: o.level == null ? 1 : o.level, muted: !!o.muted, fixed: !!o.fixed });
@@ -154,7 +156,7 @@ export function createMost({ open, link }) {
   }
   const out = {
     version: '',
-    adopt,
+    adopt, send,
     cast: { media, Image: class { constructor(u) { this.url = u; } }, AutoJoinPolicy: { ORIGIN_SCOPED: 'origin_scoped' } },
     framework: { CastContext, CastContextEventType: CC, CastState: CS, SessionState: SS, SessionEventType: { MEDIA_SESSION: 'mediasession' }, RemotePlayer, RemotePlayerController, RemotePlayerEventType: RP },
   };

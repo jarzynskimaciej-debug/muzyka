@@ -505,3 +505,69 @@ body:has(.tvlost:not([hidden])) .toasts { margin-bottom: 64px; }
 .brand-logo { width: 76px; height: auto; filter: drop-shadow(0 0 8px rgba(229, 207, 166, .16)); }
 .brand-wm { width: 168px; height: auto; }
 .gate-title { font-size: 24px; }
+
+/* ---------- logo w rogu strony głównej, lekki błysk co 17 s ---------- */
+.mark { position: relative; display: block; width: 36px; height: 41px; margin: -2px 0; filter: drop-shadow(0 1px 6px rgba(0, 0, 0, .3)); }
+.mark::before { content: ''; position: absolute; inset: 1px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: rgba(8, 13, 24, .62); }
+.mark img { position: relative; display: block; width: 100%; height: 100%; }
+.mark::after { content: ''; position: absolute; inset: 0; -webkit-mask: url(icons/fbc.svg) center / 100% 100% no-repeat; mask: url(icons/fbc.svg) center / 100% 100% no-repeat;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 252, 240, .95) 50%, transparent 60%) no-repeat 220% 0 / 260% 100%; animation: markShine 17s ease-in-out 3s infinite; }
+@keyframes markShine { 0% { background-position: 130% 0; } 7%, 100% { background-position: -30% 0; } }
+
+/* ---------- teksty piosenek ---------- */
+.full.has-ly { flex-direction: column; }
+.full.has-ly .full-in { height: calc(100% - 58px); }
+.ly-card { flex: none; width: calc(100% - 32px); max-width: 488px; height: 330px; margin: 0 auto calc(24px + var(--safe-b)); padding: 14px 0 0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; cursor: pointer;
+  background: color-mix(in srgb, var(--tint) 78%, #fff 8%); }
+.ly-card header { display: flex; align-items: center; justify-content: space-between; padding: 0 16px 6px; font-size: 16px; }
+.ly-exp { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .28); }
+.ly-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; outline: none; }
+.ly-scroll::-webkit-scrollbar { display: none; }
+.ly-scroll.mini { overflow: hidden; padding: 0 16px 200px; pointer-events: none; }
+.ly-scroll.big { height: 100%; padding: 12px 24px 60vh; }
+.ly-l { --dim: rgba(255, 255, 255, .5); color: var(--dim); font-weight: 800; letter-spacing: -.01em; line-height: 1.22; text-wrap: balance; transition: color .25s; }
+.mini .ly-l { font-size: 22px; padding: 7px 0; }
+.big .ly-l { font-size: clamp(27px, 7.4vw, 40px); padding: 11px 0; cursor: pointer; max-width: 900px; margin: 0 auto; }
+.ly-l.bg { font-size: 18px; font-weight: 700; }
+.big .ly-l.bg { font-size: clamp(21px, 5.6vw, 30px); }
+.ly-l.past { color: rgba(255, 255, 255, .36); }
+.ly-w { white-space: nowrap; }
+.ly-w.sung { color: #fff; }
+.ly-w.now { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(90deg, #fff calc(var(--p, 0%) - 6%), var(--dim) calc(var(--p, 0%) + 6%)); }
+.ly-gap { display: flex; gap: 9px; height: 0; padding: 0; opacity: 0; overflow: hidden; transition: height .3s, opacity .3s; align-items: center; }
+.big .ly-gap { max-width: 900px; margin: 0 auto; }
+.ly-gap.on { height: 52px; opacity: 1; }
+.ly-gap i { width: 11px; height: 11px; border-radius: 50%; background: rgba(255, 255, 255, calc(.3 + .7 * var(--p, 0))); }
+.lyr { --tint: #444; position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: color-mix(in srgb, var(--tint) 82%, #000); animation: rise .25s ease-out; }
+.ly-top { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px; }
+.ly-top .iconbtn { width: 40px; height: 40px; color: var(--text); }
+.ly-pad { width: 40px; }
+.ly-name { flex: 1; min-width: 0; text-align: center; display: flex; flex-direction: column; font-size: 13px; }
+.ly-name b { font-size: 15px; }
+.ly-name > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ly-name span { color: rgba(255, 255, 255, .7); }
+.ly-mid { position: relative; flex: 1; min-height: 0; }
+.ly-mid::before, .ly-mid::after { content: ''; position: absolute; left: 0; right: 0; height: 28px; z-index: 1; pointer-events: none; }
+.ly-mid::before { top: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 82%, #000), transparent); }
+.ly-mid::after { bottom: 0; background: linear-gradient(0deg, color-mix(in srgb, var(--tint) 82%, #000), transparent); }
+.ly-back { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2; white-space: nowrap; box-shadow: 0 4px 18px rgba(0, 0, 0, .35); }
+.ly-back:hover:not(:disabled) { transform: translateX(-50%); }
+.ly-none { padding: 30vh 24px 0; text-align: center; color: rgba(255, 255, 255, .75); font-weight: 700; }
+.ly-foot { width: 100%; max-width: 560px; margin: 0 auto; padding: 8px 24px calc(18px + var(--safe-b)); display: flex; flex-direction: column; gap: 8px; }
+.ly-btns { display: flex; align-items: center; justify-content: center; gap: 28px; }
+.ly-btns .iconbtn { color: var(--text); width: 48px; height: 48px; }
+.ly-btns .playbtn { width: 56px; height: 56px; }
+
+/* ---------- wspólne słuchanie ---------- */
+.near:not(:empty) { display: flex; flex-direction: column; gap: 8px; margin: 0 0 18px; max-width: 560px; }
+.near-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .1); text-align: left; }
+.sheet .near-row { width: auto; margin: 0 12px 8px; background: rgba(255, 255, 255, .06); }
+.acts .toggle { padding: 12px 20px; }
+.acts .tv-info { padding: 0 20px; }
+.near-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.near-txt b, .near-txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.near-txt small { color: rgba(255, 255, 255, .72); font-size: 13px; }
+.face { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #000; font-weight: 800; font-size: 18px; }
+.iconbtn.round.dot { position: relative; }
+.iconbtn.round.dot::after { left: auto; margin: 0; right: 5px; bottom: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.gosc .volbox { visibility: hidden; }

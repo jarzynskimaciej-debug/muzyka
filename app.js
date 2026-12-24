@@ -1,7 +1,9 @@
-import * as K from './crypto.js?v=1.5.1';
-import { createTV, castable } from './tv.js?v=1.5.1';
+import * as K from './crypto.js?v=1.6.0';
+import { createTV, castable } from './tv.js?v=1.6.0';
+import { createLyrics } from './teksty.js?v=1.6.0';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.0';
 
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -64,6 +66,9 @@ const P = {
   share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
   tv: 'M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z',
   tvOn: 'M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm18-7H5v1.63c3.96 1.28 7.09 4.41 8.37 8.37H19V7zM1 10v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z',
+  mic: 'M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
+  expand: 'M10 21v-2H6.41l4.5-4.5-1.41-1.41-4.5 4.5V14H3v7h7zm4.5-10.09l4.5-4.5V10h2V3h-7v2h3.59l-4.5 4.5 1.41 1.41z',
+  people: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
   phone: 'M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z',
 };
 function ic(name, size = 24, cls = '') {
@@ -191,7 +196,8 @@ const S = {
   order: [], queue: [], qi: -1, ctx: null,
   shuffle: false, repeat: 'off',
   dl: { total: 0, done: 0, failed: 0, busy: false },
-  settings: { accent: 'zloty', autoDl: true, autoUpload: true, volume: 0.8 },
+  settings: { accent: 'zloty', autoDl: true, autoUpload: true, volume: 0.8, tvWords: true },
+  films: {},
   canVolume: true, muted: false,
   covers: new Map(), colors: new Map(),
   lastRefresh: 0, refreshErr: null,
@@ -204,8 +210,10 @@ const audio = document.getElementById('audio');
 const root = document.getElementById('app');
 
 // ---------------------------------------------------------------- gdzie gra: to urządzenie albo telewizor
-const TV = createTV({
+const CAST = createTV({
+  razem: (o) => RZ.receive(o), known: (v) => { RZ.start(v); renderRazem(); },
   S, headOf, toast, hold: IS_ANDROID, phoneApp: IN_APK, openPicker,
+  film: (id) => S.films[id] || 0, words: () => S.settings.tvWords !== false,   // tekst piosenki na telewizorze
   kvGet: (k) => DB.get('kv', k),
   kvPut: (k, v) => DB.put('kv', v, k),
   onChange() { if (TV.on) { setLoading(TV.loading); tvSession(); } renderPlayState(); renderVolume(); renderTV(); onTime(); },
@@ -213,6 +221,7 @@ const TV = createTV({
   // Połączono: utwór przechodzi na telewizor w tym samym miejscu. Po odświeżeniu strony (resumed) telewizor gra dalej.
   // Po zerwanym połączeniu wracamy tam, gdzie telewizor jest teraz (Chrome na Androidzie uruchamia wtedy odbiornik od nowa).
   onStart({ resumed }) {
+    if (RZ.on) RZ.leave(true);
     const t = audio.currentTime || 0, was = !audio.paused, back = lost && !was ? whereNow(lost) : null;
     audio.pause();
     setLost(null);
@@ -265,6 +274,118 @@ const TV = createTV({
     if (curId) playAt(S.qi, { autoplay: user && playing, at: time });
   },
 });
+// ---- teksty piosenek
+// Czas dokładny co do klatki: telewizor podaje swój raz na sekundę, resztę doliczamy.
+const lyTime = () => (TV.on ? TV.time + (TV.playing && !TV.loading && !TV.idle ? Math.min(3, (Date.now() - TV.at) / 1000) : 0) : audio.currentTime) || 0;
+const LY = createLyrics({
+  h, ic, seekTo, time: lyTime, curId: () => curId, playing: () => isPlaying(),
+  kvGet: (k) => DB.get('kv', k), kvPut: (k, v) => DB.put('kv', v, k), kvDel: (k) => DB.del('kv', k),
+  title: (id) => (S.tracks.get(id) || {}).title || '', sub: (id) => (S.tracks.get(id) ? subOf(S.tracks.get(id)) : ''),
+  visible: () => { const f = $('#full'); return !!f && !f.hidden; },
+  onOpen: () => { document.body.classList.add('noscroll'); pushOverlay('lyr'); },
+  buttons: () => [
+    h('div', { class: 'full-seek' }, seekRange(), h('div', { class: 'times' }, h('span', { class: 'js-cur' }, '0:00'), h('span', { class: 'js-dur' }, '0:00'))),
+    h('div', { class: 'ly-btns' },
+      h('button', { class: 'iconbtn', 'aria-label': 'Poprzedni', onclick: prev }, ic('prev', 32)),
+      h('button', { class: 'playbtn js-play js-pp', 'aria-label': 'Odtwórz', onclick: toggle }, ic('play', 22)),
+      h('button', { class: 'iconbtn', 'aria-label': 'Następny', onclick: () => next(true) }, ic('next', 32)))],
+});
+// ---- wspólne słuchanie w tym samym Wi-Fi (razem.js)
+let mine = null, echoOn = false, unknownAt = 0;
+const deviceId = (() => { try { let d = localStorage.getItem('mzk.dev'); if (!d) localStorage.setItem('mzk.dev', (d = K.toB64u(K.rand(9)))); return d; } catch { return K.toB64u(K.rand(9)); } })();
+let deviceName = 'Telefon';
+try { navigator.userAgentData.getHighEntropyValues(['model']).then((u) => { if (u.model) deviceName = 'Telefon ' + u.model; }); } catch {}
+const RZ = createRazem({
+  dev: deviceId, toast,
+  send: (o) => CAST.send(o),
+  key: async () => {
+    const k = (await DB.get('kv', 'key')) || JSON.parse(sessionStorage.getItem('mzk.key') || 'null');
+    return k && S.priv ? K.sha256(new TextEncoder().encode('muzyka-razem|' + k.d + '|' + k.pub)) : null;
+  },
+  name: () => S.settings.nick || deviceName,
+  title: (id) => (S.tracks.get(id) || {}).title || '',
+  now: () => ({ q: S.queue, o: S.order, qi: S.qi, ctx: S.ctx, sh: S.shuffle, rep: S.repeat, id: curId, play: isPlaying(), time: lyTime(), dur: curDur(), tv: CAST.on ? CAST.name : null }),
+  onNear: () => renderRazem(),
+  onAsk: askRazem,
+  // Zostaję gościem: moja muzyka staje, a na ekranie jest to, co gra gospodarz.
+  onJoin(c) {
+    mine = { order: S.order, queue: S.queue, qi: S.qi, ctx: S.ctx, shuffle: S.shuffle, repeat: S.repeat, id: curId };
+    audio.pause(); setLost(null);
+    if (CAST.on) CAST.stop();
+    document.body.classList.add('gosc');
+    closeSheet(); renderRazem();
+    toast('Słuchacie razem. Gra: ' + c.name);
+  },
+  onLeave(c, why) {
+    if (mine) { Object.assign(S, { order: mine.order, queue: mine.queue, qi: mine.qi, ctx: mine.ctx, shuffle: mine.shuffle, repeat: mine.repeat }); if (why !== 'cicho' || !CAST.on) curId = mine.id; mine = null; }
+    document.body.classList.remove('gosc');
+    echo(); setMSState('paused'); msKey = '';
+    if (why !== 'cicho') { renderAll(); toast(why === 'zerwane' ? 'Połączenie z: ' + c.name + ' się urwało.' : why === 'koniec' ? c.name + ' kończy wspólne słuchanie.' : 'Koniec wspólnego słuchania.'); }
+    renderRazem();
+  },
+  onGuests(c, came) { toast(came ? c.name + ' słucha razem z Tobą.' : c.name + ' już nie słucha.'); renderRazem(); },
+  onState(s) {
+    const has = (id) => S.tracks.has(id), q = (s.q || []).filter(has), same = q.length === S.queue.length && q.every((x, i) => x === S.queue[i]) && curId === s.id && S.shuffle === !!s.sh && S.repeat === s.rep;
+    S.queue = q; S.order = (s.o || []).filter(has); S.ctx = s.ctx || null; S.shuffle = !!s.sh; S.repeat = s.rep || 'off';
+    S.qi = S.queue[s.qi] === s.id ? s.qi : Math.max(0, S.queue.indexOf(s.id));
+    if (s.id && !has(s.id)) { if (Date.now() - unknownAt > 20000) { unknownAt = Date.now(); refresh(); } }
+    else curId = s.id;
+    if (same) { renderPlayState(); renderTV(); onTime(); } else renderAll();
+    echo();
+  },
+  onChange() { renderPlayState(); renderTV(); onTime(); echo(); },
+  onTime: () => { onTime(); echo(); },
+  run: runFor,
+});
+// Ruch gościa wykonany u gospodarza.
+function runFor(m, c) {
+  const has = (id) => typeof id === 'string' && S.tracks.has(id);
+  if (m.c === 'graj') { if (isPlaying() !== !!m.v) toggle(); }
+  else if (m.c === 'przewin') seekTo(Number(m.v) || 0);
+  else if (m.c === 'skocz') { const i = S.queue[m.qi] === m.id ? m.qi : S.queue.indexOf(m.id); if (i >= 0) playAt(i); }
+  else if (m.c === 'lista' || m.c === 'kolejka') {
+    const q = (m.q || []).filter(has), id = (m.q || [])[m.qi];
+    if (!q.length) return;
+    const fresh = q.filter((x) => !S.queue.includes(x));
+    S.queue = q; S.order = (m.o || []).filter(has); S.shuffle = !!m.sh; if (['off', 'all', 'one'].includes(m.rep)) S.repeat = m.rep;
+    if (pre) { URL.revokeObjectURL(pre.url); pre = null; }
+    if (m.c === 'lista') {
+      S.ctx = m.ctx && typeof m.ctx.name === 'string' ? { type: String(m.ctx.type), id: m.ctx.id, name: m.ctx.name.slice(0, 80) } : null;
+      toast(c.name + ' włącza: „' + (S.tracks.get(id) || {}).title + '”');
+      playAt(Math.max(0, q.indexOf(id)), { autoplay: m.autoplay !== false, at: Number(m.at) || 0, fresh: true });
+    } else {
+      S.qi = q[m.qi] === curId ? m.qi : Math.max(0, q.indexOf(curId));
+      if (CAST.on) { CAST.sync(); CAST.repeat(); }
+      if (fresh.length === 1) toast(c.name + ' dodaje: „' + S.tracks.get(fresh[0]).title + '”');
+      prepareNext(); saveState(); renderAll();
+    }
+  }
+}
+// „Graj też na tym telefonie”: gość odtwarza u siebie to samo, równo z gospodarzem.
+const echoEl = new Audio(); let echoId = null, echoBusy = false;
+async function echo() {
+  if (!RZ.on || !echoOn || !curId) { if (echoId || !echoEl.paused) { echoEl.pause(); echoId = null; } return; }
+  if (echoBusy) return;
+  echoBusy = true;
+  try {
+    const id = curId;
+    if (echoId !== id) {
+      const blob = (await getBlob('audio', id)) || (await fetchAudio(id).catch(() => null));
+      if (!blob || id !== curId || !RZ.on) return;
+      if (echoEl.src) URL.revokeObjectURL(echoEl.src);
+      echoId = id; echoEl.src = URL.createObjectURL(blob);
+    }
+    if (!RZ.playing) return void echoEl.pause();
+    if (echoEl.paused) { echoEl.currentTime = RZ.now(); await echoEl.play(); }
+    const d = echoEl.currentTime - RZ.now();
+    if (Math.abs(d) > 0.35) { echoEl.currentTime = RZ.now() + 0.06; echoEl.playbackRate = 1; }
+    else echoEl.playbackRate = Math.abs(d) > 0.025 ? 1 - Math.max(-0.04, Math.min(0.04, d / 2)) : 1;
+  } catch (e) { console.warn('razem dźwięk', e); }
+  finally { echoBusy = false; }
+}
+// Dla reszty kodu „telewizor” to albo prawdziwy telewizor, albo telefon gospodarza, u którego gra muzyka.
+const RZ_AS_TV = new Set(['on', 'playing', 'loading', 'time', 'at', 'idle', 'name', 'duration', 'volume', 'muted', 'canVolume', 'linking', 'load', 'sync', 'repeat', 'hasMedia', 'play', 'seek', 'jump', 'setVolume', 'mute', 'stop']);
+const TV = new Proxy(CAST, { get: (t, k) => (RZ.on && RZ_AS_TV.has(k) ? RZ : t)[k] });
 // ---- zerwane połączenie z telewizorem
 const LOST_MAX = 3 * 3600e3;
 let lost = null, msKey = '', tvErr = 0, tvErrAt = 0, oldAsked = false;
@@ -275,7 +396,7 @@ function setLost(x) {
 }
 // Notatka na dysku: gdy system zamknie aplikację w tle, po otwarciu wiemy, że telewizor gra.
 function tvNote(x) { try { if (x) localStorage.setItem('mzk.tv', JSON.stringify(x)); else localStorage.removeItem('mzk.tv'); } catch {} }
-function tvNow() { return TV.on && !TV.idle && curId ? { name: TV.name, qi: S.qi, time: TV.time, at: TV.at, playing: TV.playing } : null; }
+function tvNow() { return !RZ.on && TV.on && !TV.idle && curId ? { name: TV.name, qi: S.qi, time: TV.time, at: TV.at, playing: TV.playing } : null; }
 // Gdzie telewizor powinien być teraz: liczymy od ostatniej znanej chwili przez kolejne utwory.
 function whereNow(x) {
   let qi = Math.max(0, Math.min(x.qi, S.queue.length - 1)), t = x.time || 0;
@@ -323,6 +444,7 @@ const isPlaying = () => (TV.on ? TV.playing : !audio.paused && !!audio.src);
 const curTime = () => (TV.on ? TV.time : audio.currentTime) || 0;
 const curDur = () => { const d = TV.on ? TV.duration : audio.duration; return d && isFinite(d) ? d : (S.tracks.get(curId) || {}).duration || 0; };
 function seekTo(t) {
+  setTimeout(RZ.changed, 0);
   t = Math.max(0, Math.min(t, curDur() || t));
   if (TV.on) TV.seek(t); else { try { audio.currentTime = t; } catch {} }
   onTime();
@@ -337,6 +459,7 @@ function applyAccent() {
   document.documentElement.style.setProperty('--accent', accentHex());
 }
 function saveState() {
+  if (RZ.on) return;      // gość ma na ekranie cudzą kolejkę
   try {
     localStorage.setItem('mzk.player', JSON.stringify({ order: S.order, queue: S.queue, qi: S.qi, ctx: S.ctx, shuffle: S.shuffle, repeat: S.repeat, t: curTime() }));
   } catch {}
@@ -474,6 +597,7 @@ async function boot() {
   addEventListener('offline', renderStatus);
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installPrompt = e; });
   document.addEventListener('visibilitychange', () => {
+    RZ.setVisible(document.visibilityState === 'visible' && S.settings.razem !== false);
     if (document.visibilityState === 'visible' && S.priv && !S.pendingCode && Date.now() - S.lastRefresh > 90000) refresh();
   });
   addEventListener('popstate', onPop);
@@ -493,6 +617,7 @@ async function boot() {
 async function enterApp() {
   await loadLocal();
   showApp();
+  RZ.setVisible(document.visibilityState === 'visible' && S.settings.razem !== false);
   refresh();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
 }
@@ -677,6 +802,8 @@ async function loadLocal() {
   S.keyinfo = S.keyinfo || (await DB.get('kv', 'keyinfo'));
   const t = await DB.get('kv', 'token');
   if (t) S.token = t;
+  await LY.init();
+  S.films = (await DB.get('kv', 'films')) || {};
 }
 async function loadCover(id) {
   const b = await getBlob('cover', id);
@@ -814,6 +941,14 @@ async function syncTracks(idx) {
       S.tracks.set(t.id, meta);
     } catch (e) { console.warn('meta', t.id, e); }
   }
+  const films = Object.fromEntries(idx.tracks.filter((t) => t.v).map((t) => [t.id, t.v]));
+  if (JSON.stringify(films) !== JSON.stringify(S.films)) { S.films = films; await DB.put('kv', films, 'films'); }
+  for (const t of idx.tracks) {
+    if (!t.l) { if (LY.has(t.id)) await LY.drop(t.id); continue; }
+    if (LY.ver(t.id) >= t.l) continue;
+    try { const enc = await readData(`t/${t.id}.l`, { fresh: LY.has(t.id) }); if (enc) await LY.put(t.id, t.l, await K.openJSON(enc, S.priv, S.pub)); }
+    catch (e) { console.warn('tekst', t.id, e); }
+  }
   for (const [id, m] of [...S.tracks]) {
     if (m.source === 'lib' && !remote.has(id)) await forgetTrack(id);
   }
@@ -902,7 +1037,7 @@ async function pushPlaylists(remote) {
 }
 
 async function forgetTrack(id) {
-  await DB.del('meta', id); await DB.del('audio', id); await DB.del('cover', id);
+  await DB.del('meta', id); await DB.del('audio', id); await DB.del('cover', id); await LY.drop(id);
   S.tracks.delete(id); S.cached.delete(id);
   const u = S.covers.get(id);
   if (u && !u.startsWith('data:')) URL.revokeObjectURL(u);
@@ -1137,6 +1272,7 @@ function onTime() {
   for (const el of $$('.js-seek')) { el.value = d ? Math.round((t / d) * 1000) : 0; el.style.setProperty('--p', (d ? (t / d) * 100 : 0) + '%'); }
   for (const el of $$('.js-line')) el.style.setProperty('--p', (d ? (t / d) * 100 : 0) + '%');
   if (EK) EK.time();
+  LY.kick();
   if ('mediaSession' in navigator && d && isFinite(d) && navigator.mediaSession.setPositionState) {
     try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(t, d), playbackRate: audio.playbackRate || 1 }); } catch {}
   }
@@ -1201,6 +1337,7 @@ function showApp() {
         tabLink('search', 'Szukaj', 'search', 'search'),
         tabLink('library', 'Biblioteka', 'lib', 'lib'))),
     h('div', { class: 'full', id: 'full', hidden: true }),
+    LY.el,
     h('div', { class: 'sheet-wrap', id: 'sheet', hidden: true }),
     h('div', { class: 'tvlost', id: 'tvlost', role: 'status', hidden: true }),
     h('div', { class: 'toasts', id: 'toasts', 'aria-live': 'polite' }),
@@ -1337,6 +1474,7 @@ function renderMain(soft) {
   } else if (r.name === 'settings') view = viewSettings();
   else view = viewHome();
   main.replaceChildren(topbar(), view);
+  renderRazem();
   if (soft) main.scrollTop = keepScroll;
   paintColors();
   renderStatus();
@@ -1346,9 +1484,11 @@ function renderMain(soft) {
 function topbar() {
   const off = !navigator.onLine;
   return h('div', { class: 'top' },
-    h('div', { class: 'top-left' }, !['home', 'search', 'library'].includes(S.route.name) ? h('button', { class: 'iconbtn round dark', 'aria-label': 'Wstecz', onclick: () => history.length > 1 ? history.back() : go('#/') }, ic('back', 20)) : null),
+    h('div', { class: 'top-left' }, S.route.name === 'home' ? h('span', { class: 'mark', role: 'img', 'aria-label': 'FBControl' }, h('img', { src: 'icons/fbc.svg', alt: '', width: 32, height: 36 })) :
+      !['search', 'library'].includes(S.route.name) ? h('button', { class: 'iconbtn round dark', 'aria-label': 'Wstecz', onclick: () => history.length > 1 ? history.back() : go('#/') }, ic('back', 20)) : null),
     h('div', { class: 'top-right' },
       h('span', { class: 'status', id: 'status' }),
+      IN_APK ? h('button', { class: 'iconbtn round dark js-razem', 'aria-label': 'Słuchajcie razem', title: 'Słuchajcie razem', onclick: razemSheet }, ic('people', 20)) : null,
       h('a', { class: 'iconbtn round dark' + (S.route.name === 'settings' ? ' on' : ''), href: ROUTES.settings, 'aria-label': 'Ustawienia', title: 'Ustawienia' }, ic('gear', 20))));
 }
 
@@ -1380,6 +1520,7 @@ function viewHome() {
   const empty = !S.tracks.size;
   return h('div', { class: 'view home', 'data-tint': curId || recent[0] || '', style: { '--tint': curId || recent[0] ? colorOf(curId || recent[0]) : '#2a2a2a' } },
     h('h1', { class: 'greet' }, greeting()),
+    h('div', { class: 'near', id: 'near' }),
     h('div', { class: 'quick' }, tiles),
     empty ? emptyLib() : null,
     recent.length ? h('section', { class: 'shelf' },
@@ -1572,18 +1713,14 @@ function toggleRow(label, sub, on, cb) {
 }
 
 // ---------------------------------------------------------------- pasek odtwarzania
+function seekRange(cls = '') {
+  const r = h('input', { type: 'range', class: 'range js-seek ' + cls, min: 0, max: 1000, value: 0, 'aria-label': 'Pozycja w utworze' });
+  r.addEventListener('input', () => { seeking = true; r.style.setProperty('--p', r.value / 10 + '%'); for (const el of $$('.js-cur')) el.textContent = fmt((r.value / 1000) * curDur()); });
+  r.addEventListener('change', () => { seeking = false; seekTo((r.value / 1000) * curDur()); });
+  return r;
+}
 function buildBar() {
   const bar = $('#bar');
-  const seek = (cls) => {
-    const r = h('input', { type: 'range', class: 'range js-seek ' + cls, min: 0, max: 1000, value: 0, step: 1, 'aria-label': 'Pozycja w utworze' });
-    r.addEventListener('input', () => {
-      seeking = true;
-      r.style.setProperty('--p', r.value / 10 + '%');
-      for (const el of $$('.js-cur')) el.textContent = fmt((r.value / 1000) * curDur());
-    });
-    r.addEventListener('change', () => { seeking = false; seekTo((r.value / 1000) * curDur()); });
-    return r;
-  };
   bar.replaceChildren(
     h('div', { class: 'np', onclick: (e) => { if (matchMedia('(max-width: 900px)').matches && !e.target.closest('button')) openFull(); } },
       h('button', { class: 'np-artbtn', 'aria-label': 'Pokaż odtwarzacz', onclick: (e) => { e.stopPropagation(); openFull(); } }, h('img', { class: 'np-art', alt: '' })),
@@ -1596,8 +1733,9 @@ function buildBar() {
         h('button', { class: 'playbtn js-play js-pp', 'aria-label': 'Odtwórz', onclick: toggle }, ic('play', 22)),
         h('button', { class: 'iconbtn', 'aria-label': 'Następny', onclick: () => next(true) }, ic('next', 24)),
         h('button', { class: 'iconbtn js-repeat', 'aria-label': 'Powtarzanie', onclick: cycleRepeat }, ic('repeat', 20))),
-      h('div', { class: 'seekrow' }, h('span', { class: 'time js-cur' }, '0:00'), seek(''), h('span', { class: 'time js-dur' }, '0:00'))),
+      h('div', { class: 'seekrow' }, h('span', { class: 'time js-cur' }, '0:00'), seekRange(), h('span', { class: 'time js-dur' }, '0:00'))),
     h('div', { class: 'extra' },
+      h('button', { class: 'iconbtn js-lyr', 'aria-label': 'Tekst piosenki', title: 'Tekst', hidden: true, onclick: (e) => { e.stopPropagation(); LY.open(); } }, ic('mic', 20)),
       h('button', { class: 'iconbtn js-tv' , onclick: (e) => { e.stopPropagation(); openTV(); } }),
       h('button', { class: 'iconbtn q-btn', 'aria-label': 'Kolejka', title: 'Kolejka', onclick: openQueue }, ic('queue', 20)),
       S.canVolume ? volumeCtl() : h('span', { class: 'muted small' }, ''),
@@ -1631,6 +1769,9 @@ function renderBar() {
     const dl = $('.np-dl', bar);
     dl.replaceChildren(S.cached.has(m.id) ? ic('dl', 16, 'acc') : '');
   }
+  for (const b of $$('.js-lyr')) b.hidden = !LY.has(curId);
+  LY.el.style.setProperty('--tint', m ? colorOf(m.id) : '');
+  LY.el.dataset.tint = m ? m.id : '';
   renderPlayState();
   renderVolume();
   renderTV();
@@ -1638,6 +1779,7 @@ function renderBar() {
 }
 function renderPlayState() {
   const playing = isPlaying();
+  RZ.changed();
   if (EK) EK.render();
   for (const b of $$('.js-pp')) {
     b.replaceChildren(ic(playing ? 'pause' : 'play', b.classList.contains('big') ? 34 : b.classList.contains('mini-pp') ? 26 : 22));
@@ -1669,7 +1811,7 @@ function renderPlayState() {
     // odśwież ikonki szybkich kafelków
   }
 }
-function renderNow() { renderBar(); renderFull(); if (EK) EK.render(); }
+function renderNow() { renderBar(); renderFull(); LY.render(); if (EK) EK.render(); }
 
 // ---------------------------------------------------------------- pełny ekran odtwarzacza
 function openFull() {
@@ -1691,11 +1833,10 @@ function renderFull() {
   if (!f || f.hidden) return;
   const m = S.tracks.get(curId);
   if (!m) return closeFull();
-  const seek = h('input', { type: 'range', class: 'range js-seek', min: 0, max: 1000, value: 0, 'aria-label': 'Pozycja w utworze' });
-  seek.addEventListener('input', () => { seeking = true; seek.style.setProperty('--p', seek.value / 10 + '%'); for (const el of $$('.js-cur')) el.textContent = fmt((seek.value / 1000) * curDur()); });
-  seek.addEventListener('change', () => { seeking = false; seekTo((seek.value / 1000) * curDur()); });
   f.dataset.tint = m.id;
   f.style.setProperty('--tint', colorOf(m.id));
+  const words = LY.card(m.id);
+  f.classList.toggle('has-ly', !!words);
   f.replaceChildren(h('div', { class: 'full-in' },
     h('header', { class: 'full-top' },
       h('button', { class: 'iconbtn', 'aria-label': 'Zamknij', onclick: () => history.back() }, ic('down', 30)),
@@ -1706,7 +1847,7 @@ function renderFull() {
       h('div', {}, h('h2', { class: 'full-title' }, m.title), h('p', { class: 'full-sub' }, subOf(m))),
       S.cached.has(m.id) ? h('span', { class: 'full-dl', title: 'Na urządzeniu' }, ic('dl', 22, 'acc')) : null,
       m.source === 'lib' ? h('button', { class: 'iconbtn full-share', 'aria-label': 'Wyślij link', title: 'Wyślij link', onclick: () => shareTrack(m.id) }, ic('share', 24)) : null),
-    h('div', { class: 'full-seek' }, seek, h('div', { class: 'times' }, h('span', { class: 'js-cur' }, '0:00'), h('span', { class: 'js-dur' }, '0:00'))),
+    h('div', { class: 'full-seek' }, seekRange(), h('div', { class: 'times' }, h('span', { class: 'js-cur' }, '0:00'), h('span', { class: 'js-dur' }, '0:00'))),
     h('div', { class: 'full-btns' },
       h('button', { class: 'iconbtn lg js-shuffle', 'aria-label': 'Losowo', onclick: () => setShuffle(!S.shuffle) }, ic('shuffle', 28)),
       h('button', { class: 'iconbtn xl', 'aria-label': 'Poprzedni', onclick: prev }, ic('prev', 40)),
@@ -1716,7 +1857,8 @@ function renderFull() {
     h('div', { class: 'full-foot' },
       S.canVolume ? volumeCtl('wide') : h('span', { class: 'muted small' }, 'Głośność: przyciski telefonu'),
       h('button', { class: 'tvbtn js-tv big-ic', onclick: openTV }),
-      h('button', { class: 'iconbtn', 'aria-label': 'Kolejka', onclick: openQueue }, ic('queue', 24)))));
+      words ? h('button', { class: 'iconbtn', 'aria-label': 'Tekst piosenki', onclick: () => LY.open() }, ic('mic', 24)) : null,
+      h('button', { class: 'iconbtn', 'aria-label': 'Kolejka', onclick: openQueue }, ic('queue', 24)))), words || '');
   renderPlayState();
   renderVolume();
   renderTV();
@@ -1724,12 +1866,12 @@ function renderFull() {
 }
 
 // ---------------------------------------------------------------- telewizor
-const tvLabel = () => (TV.linking ? 'Łączę z: ' : 'Gra na: ') + TV.name;
+const tvLabel = () => (RZ.on ? (TV.linking ? 'Szukam: ' : 'Razem z: ') : TV.linking ? 'Łączę z: ' : 'Gra na: ') + TV.name;
 function renderTV() {
   const label = TV.on ? tvLabel() : lost ? 'Połącz ponownie z: ' + lost.name : 'Graj na telewizorze';
   for (const b of $$('.js-tv')) {
     const big = b.classList.contains('big-ic');
-    b.replaceChildren(ic(TV.on ? 'tvOn' : 'tv', big ? 24 : 20));
+    b.replaceChildren(ic(RZ.on ? 'people' : TV.on ? 'tvOn' : 'tv', big ? 24 : 20));
     if (big && (TV.on || lost)) b.append(h('span', {}, TV.on ? TV.name : 'Połącz: ' + lost.name));
     b.classList.toggle('acc', TV.on);
     b.setAttribute('aria-label', label);
@@ -1739,6 +1881,7 @@ function renderTV() {
   if (sub && m) { sub.textContent = TV.on ? tvLabel() : subOf(m); sub.classList.toggle('acc', TV.on); }
 }
 async function openTV() {
+  if (RZ.on) return razemSheet();
   if (TV.on) return tvSheet();
   if (!navigator.onLine) return toast('Do grania na telewizorze potrzebny jest internet.');
   if (castable()) {
@@ -1778,6 +1921,10 @@ function tvSheet() {
   sheet('Gra na: ' + TV.name, h('div', { class: 'acts' },
     TV.canVolume ? h('div', { class: 'tv-vol' }, volumeCtl('wide')) : null,
     act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
+    S.films[curId] ? toggleRow('Teksty na telewizorze', 'Na ekranie widać słowa piosenki.', S.settings.tvWords !== false, (v) => {
+      S.settings.tvWords = v; saveSettings();
+      if (TV.on && TV.hasMedia()) TV.load({ at: lyTime(), autoplay: TV.playing });
+    }) : null,
     IN_APK && !TV.native ? act('dl', 'Zainstaluj nowszą aplikację (stałe połączenie)', () => { location.href = 'Muzyka.apk'; }) : null,
     h('p', { class: 'sheet-note' }, (TV.native ? 'Połączenie trzyma aplikacja, także przy zgaszonym ekranie. Przyciski są na ekranie blokady, a głośność telewizora zmieniasz też bocznymi przyciskami telefonu.' : IS_ANDROID ? 'Możesz zgasić ekran. Przyciski do telewizora są też na ekranie blokady.' : 'Telewizor gra sam. Możesz zamknąć odtwarzacz.') + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.')), info));
   renderVolume();
@@ -1809,6 +1956,62 @@ function tvHelp(search) {
     info));
 }
 
+// ---------------------------------------------------------------- wspólne słuchanie: ekran
+const face = (n) => h('span', { class: 'face', 'aria-hidden': 'true' }, (String(n).replace(/^Telefon\s+/, '').trim()[0] || '?').toUpperCase());
+const needName = (then) => { if (S.settings.nick) return then(); promptSheet('Jak masz na imię?', '', 'Dalej', (v) => { setNick(v); setTimeout(then, 350); }); };
+function setNick(v) { S.settings.nick = v.trim().slice(0, 24); saveSettings(); RZ.changed(); }
+function nearRow(p) {
+  const wait = RZ.waiting(p.dev), inIt = RZ.on || RZ.guests.size;
+  const row = h('div', { class: 'near-row' }, face(p.name),
+    h('span', { class: 'near-txt' }, h('b', {}, p.name), h('small', {}, wait ? 'Czekam na zgodę…' : p.with ? 'Słucha razem z: ' + p.with : p.playing ? 'Gra: ' + p.song : 'W tym samym Wi-Fi')));
+  if (wait || inIt || p.with) return row;
+  if (p.playing) row.append(h('button', { class: 'pill sm', onclick: () => needName(() => RZ.join(p)) }, 'Dołącz'));
+  else row.append(h('button', { class: 'pill sm', disabled: !curId, onclick: () => needName(() => RZ.invite(p)) }, 'Zaproś'));
+  return row;
+}
+function renderRazem() {
+  for (const b of $$('.js-razem')) { b.classList.toggle('acc', RZ.on || !!RZ.guests.size); b.classList.toggle('dot', !!RZ.near.size && !RZ.on && !RZ.guests.size); }
+  const el = $('#near');
+  if (el) {
+    const live = RZ.on ? 'Słuchacie razem. Gra: ' + RZ.name : RZ.guests.size ? 'Słuchają z Tobą: ' + [...RZ.guests.values()].map((c) => c.name).join(', ') : '';
+    el.replaceChildren(...(live ? [h('button', { class: 'near-row live', onclick: razemSheet }, face(RZ.on ? RZ.name : [...RZ.guests.values()][0].name), h('span', { class: 'near-txt' }, h('b', {}, live), h('small', {}, 'Dotknij, żeby zobaczyć szczegóły')))]
+      : [...RZ.near.values()].slice(0, 3).map(nearRow)));
+  }
+  const box = $('#razemBox');
+  if (box) box.replaceChildren(...razemBody());
+}
+function razemBody() {
+  if (!RZ.ready) return [h('p', { class: 'sheet-note' }, IN_APK ? 'Do wspólnego słuchania potrzebna jest nowsza aplikacja Muzyka (od wersji ' + RZ_APK + '). Instaluje się na starą, hasło i piosenki zostają. Potem zamknij Muzykę całkiem i otwórz ponownie.' : 'Wspólne słuchanie działa w aplikacji Muzyka na Androidzie.'),
+    h('div', { class: 'row-btns end' }, h('button', { class: 'pill sm', onclick: () => { location.href = 'Muzyka.apk'; } }, 'Pobierz nową'))];
+  if (RZ.on) return [
+    h('div', { class: 'near-row' }, face(RZ.name), h('span', { class: 'near-txt' }, h('b', {}, RZ.name), h('small', {}, RZ.tv ? 'Gra na telewizorze: ' + RZ.tv : 'Muzyka gra na telefonie tej osoby'))),
+    h('p', { class: 'sheet-note' }, 'Możesz zmieniać i dodawać piosenki, wszyscy widzą to samo.' + ((RZ.people || []).length > 2 ? ' Słuchacie: ' + RZ.people.join(', ') + '.' : '')),
+    toggleRow('Graj też na moim telefonie', 'Równo z drugą osobą, dobre w innym pokoju.', echoOn, (v) => { echoOn = v; echo(); }),
+    act('close', 'Zakończ wspólne słuchanie', () => RZ.leave())];
+  const guests = [...RZ.guests.values()], near = [...RZ.near.values()].filter((p) => !guests.some((g) => g.dev === p.dev));
+  return [
+    ...guests.map((c) => h('div', { class: 'near-row' }, face(c.name), h('span', { class: 'near-txt' }, h('b', {}, c.name), h('small', {}, 'Słucha razem z Tobą')), h('button', { class: 'pill ghost sm', onclick: () => RZ.kick(c.nr) }, 'Zakończ'))),
+    ...near.map(nearRow),
+    !guests.length && !near.length ? h('p', { class: 'sheet-note' }, S.settings.razem === false ? 'Włącz przełącznik poniżej, żeby widzieć inne osoby.' : 'Na razie nikogo nie widać. Druga osoba musi mieć otwartą aplikację Muzyka i być w tym samym Wi-Fi.') : null,
+    toggleRow('Widać mnie w tym Wi-Fi', 'Tylko osobom z tą samą biblioteką. Dołączyć mogą po Twojej zgodzie.', S.settings.razem !== false, (v) => { S.settings.razem = v; saveSettings(); RZ.setVisible(v); renderRazem(); }),
+    act('edit', 'Imię: ' + (S.settings.nick || deviceName), () => promptSheet('Jak masz na imię?', S.settings.nick || '', 'Zapisz', setNick))].filter(Boolean);
+}
+function razemSheet() { sheet('Słuchajcie razem', h('div', { class: 'acts', id: 'razemBox' }, razemBody())); }
+// Ktoś obok pyta (rola: kim ja mam być). Bez odpowiedzi albo po zamknięciu okna: nie.
+function askRazem(c, role) {
+  return new Promise((done) => {
+    let end = (v) => { end = () => {}; clearInterval(t); clearTimeout(z); done(v); };
+    const host = role === 'gospodarz', box = h('div', { class: 'prompt' },
+      h('p', {}, host ? 'Ta osoba zobaczy, co grasz, i będzie mogła zmieniać oraz dodawać piosenki. Muzyka gra dalej u Ciebie.' : 'Muzyka zagra u tej osoby, a Ty będziesz zmieniać i dodawać piosenki ze swojego telefonu.'),
+      h('div', { class: 'row-btns end' },
+        h('button', { class: 'pill ghost sm', onclick: () => { end(false); closeSheet(); } }, 'Nie teraz'),
+        h('button', { class: 'pill sm', onclick: () => { end(true); closeSheet(); } }, host ? 'Wpuść' : 'Dołącz')));
+    sheet(host ? c.name + ' chce słuchać razem z Tobą' : c.name + ' zaprasza do wspólnego słuchania', box);
+    const t = setInterval(() => { if (!box.isConnected) end(false); }, 400), z = setTimeout(() => { if (box.isConnected) closeSheet(); end(false); }, 40000);
+    if (navigator.vibrate) navigator.vibrate([60, 80, 60]);
+  });
+}
+
 // Kod QR z telewizora: #/tv/<adres w domowej sieci>/<klucz publiczny telewizora>. Po zgodzie telewizor dostaje klucz biblioteki.
 async function loginTV(x) {
   const m = x.match(/^((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))[\d.]*:\d{2,5})\/([A-Za-z0-9_-]{87})$/);
@@ -1835,6 +2038,7 @@ function pushOverlay(kind) {
 function onPop() {
   const top = S.overlays.pop();
   if (top === 'full') return closeFull();
+  if (top === 'lyr') { LY.close(); if ($('#full').hidden) document.body.classList.remove('noscroll'); return; }
   if (top === 'sheet') return closeSheet(true);
   if (S.priv && !S.pendingCode) route();
 }
@@ -2054,6 +2258,8 @@ function deleteTrack(id) {
         try {
           const files = [{ path: `data/t/${id}.a` }, { path: `data/t/${id}.m` }];
           if (m.cover) files.push({ path: `data/t/${id}.c` });
+          if (LY.has(id)) files.push({ path: `data/t/${id}.l` });
+          if (S.films[id]) files.push({ path: `data/t/${id}.v` });
           const s = await shareInfo(id).catch(() => null);
           if (s && (await fetch(dataUrl(s.path), { method: 'HEAD', cache: 'no-store' })).ok) files.push({ path: 'data/' + s.path });
           await commitFiles(files, (idx) => { idx.tracks = idx.tracks.filter((t) => t.id !== id); return idx; }, 'Usunięto utwór');
@@ -2317,6 +2523,7 @@ function confirmLogout() {
     'Wyloguj', () => logout());
 }
 async function logout(msg) {
+  RZ.reset();
   if (TV.on) TV.stop();
   setLost(null);
   audio.pause();
@@ -2351,8 +2558,8 @@ function onKey(e) {
   else if (e.key === 'ArrowLeft' && e.shiftKey) prev();
   else if (e.key === 'ArrowRight') seekTo(curTime() + 10);
   else if (e.key === 'ArrowLeft') seekTo(curTime() - 10);
-  else if (e.key === 'Escape') { if (!$('#sheet').hidden || !$('#full').hidden) history.back(); }
+  else if (e.key === 'Escape') { if (!$('#sheet').hidden || !$('#full').hidden || LY.isOpen()) history.back(); }
 }
 
 // do testów
-window.__mzk = { S, K, version: VERSION, shareInfo, shareFile };
+window.__mzk = { S, K, version: VERSION, shareInfo, shareFile, lyTime, RZ, echoEl };

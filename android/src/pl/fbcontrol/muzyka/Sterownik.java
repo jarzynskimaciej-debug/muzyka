@@ -115,6 +115,16 @@ final class Sterownik implements Rzut.Sluchacz {
             nastepnyPoBledzie();
         } }, "ratunek").start();
     }
+    private boolean bezFilmu() throws JSONException {
+        boolean byl = false;
+        for (int k = 0; k < kolejka.length(); k++) {
+            JSONObject x = kolejka.getJSONObject(k).optJSONObject("media"); String u = x == null ? "" : x.optString("contentId"); int p = u.indexOf(".mp4?k=");
+            if (p < 0) continue;
+            int v = u.indexOf("&v="); byl = true;
+            x.put("contentId", u.substring(0, p) + ".m4a" + (v > 0 ? u.substring(p + 4, v) : u.substring(p + 4))).put("contentType", "audio/mp4");
+        }
+        return byl;
+    }
     private synchronized void nastepnyPoBledzie() {
         ratuje = false;
         if (!polaczono || jestMedia()) return;
@@ -122,7 +132,9 @@ final class Sterownik implements Rzut.Sluchacz {
         bladOd = teraz();
         if (++bledy > 3) { w.log("telewizor nie wczytuje muzyki"); return; }
         try {
-            int i = (gdzie(idUtworu(utwor())) + 1) % kolejka.length();
+            int g = gdzie(idUtworu(utwor())), i = (g + 1) % kolejka.length();
+            // telewizor nie pokazał filmu z tekstem: ten sam utwór, ale sam dźwięk (i tak już do końca tej kolejki)
+            if (g >= 0 && bezFilmu()) i = g;
             JSONObject m = new JSONObject(ladowanie.toString());
             String powt = media == null ? "" : media.optString("repeatMode", "");
             JSONObject q = m.getJSONObject("queueData").put("items", kolejka).put("startIndex", i).put("startTime", 0);

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,7 +23,7 @@ import java.util.concurrent.Executors;
  * Chrome sprawdza w .well-known/assetlinks.json („use_as_origin”), że strona i aplikacja należą do siebie.
  */
 final class Most {
-    static final String WERSJA = "2.1";
+    static final String WERSJA = "2.2";
     private static final Uri STRONA = Uri.parse("https://muzyka.fbcontrol.pl");
     static final Handler glowny = new Handler(Looper.getMainLooper());
     private static final ExecutorService wysylka = Executors.newSingleThreadExecutor();
@@ -93,6 +94,36 @@ final class Most {
     } };
     private static void popros(long za) { glowny.removeCallbacks(prosba); glowny.postDelayed(prosba, za); }
 
+    // ------------------------------------------------------------------ wspólne słuchanie w tym samym Wi-Fi
+    private static final ExecutorService siec = Executors.newSingleThreadExecutor();
+    private static Razem razem;
+    private static WifiManager.MulticastLock odbior; private static WifiManager.WifiLock wifi;
+    private static void razem(final JSONObject o) {
+        siec.execute(new Runnable() { @Override public void run() {
+            try {
+                if (razem == null) {
+                    if (!"start".equals(o.optString("co"))) return;
+                    WifiManager m = (WifiManager) app.getSystemService(Context.WIFI_SERVICE);
+                    odbior = m.createMulticastLock("Muzyka:razem"); odbior.setReferenceCounted(false);      // bez tego telefon nie słyszy ogłoszeń
+                    wifi = m.createWifiLock(3 /* pełna wydajność */, "Muzyka:razem"); wifi.setReferenceCounted(false);
+                    razem = new Razem(new Razem.Sluchacz() {
+                        @Override public void razem(JSONObject x) { wyslij(x); if (!"dane".equals(x.optString("co")) && !"widze".equals(x.optString("co"))) blokady(); }
+                        @Override public void log(String s) { Most.log(s); }
+                    });
+                }
+                if ("start".equals(o.optString("co"))) odbior.acquire();
+                razem.odStrony(o);
+                blokady();
+            } catch (Exception e) { log("razem: " + e); }
+        } });
+    }
+    /** Wi-Fi na pełnej mocy tylko w czasie wspólnego słuchania, nasłuch tylko gdy aplikacja się ogłasza albo rozmawia. */
+    private static synchronized void blokady() {
+        if (razem == null) return;
+        if (razem.ile() > 0) wifi.acquire(); else if (wifi.isHeld()) wifi.release();
+        if (!razem.dziala() && odbior.isHeld()) odbior.release();
+    }
+
     static JSONObject json(String t) { try { return new JSONObject().put("t", t).put("v", WERSJA); } catch (Exception e) { return new JSONObject(); } }
     static void wyslij(JSONObject o) {
         if (!kanal) return;
@@ -108,6 +139,7 @@ final class Most {
         try { o = new JSONObject(m); } catch (Exception e) { return; }
         String t = o.optString("t");
         TvService tv = TvService.ja;
+        if ("razem".equals(t)) { razem(o); return; }
         if ("czesc".equals(t) || "stan".equals(t)) {
             poznany = true; glowny.removeCallbacks(prosba);
             wyslij(tv != null ? tv.stan() : json("stan"));

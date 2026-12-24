@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.5.1';
-import { createMost } from './most.js?v=1.5.1';
+import * as K from './crypto.js?v=1.6.0';
+import { createMost } from './most.js?v=1.6.0';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -11,7 +11,8 @@ const MAX_BYTES = 56000;                 // jedna wiadomość do telewizora moż
 
 export const castable = () => 'PresentationRequest' in window;   // Chrome i pokrewne (komputer, Android)
 
-// app: { S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(), onError(),
+// Z tekstem piosenki na ekranie: zamiast samego dźwięku telewizor dostaje film (data/t/<id>.v + ten sam dźwięk, składa go serwer).
+// app: { film(id) → wersja filmu albo 0, S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(), onError(),
 //        onEnd({name, time, at, playing, idle, user}) }
 export function createTV(app) {
   const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false };
@@ -60,13 +61,16 @@ export function createTV(app) {
   let keys = null, warming = null;
   async function prepare(list) {
     if (!keys) keys = (await app.kvGet('tvkeys')) || {};
-    const work = list.filter((m) => m && m.source !== 'local' && (!keys[m.id] || keys[m.id].u !== (m.u || 0)));
+    const work = list.filter((m) => m && m.source !== 'local' && (!keys[m.id] || keys[m.id].u !== (m.u || 0) || (keys[m.id].n || 0) !== app.film(m.id)));
     if (!work.length) return;
-    const one = async (m, part) => K.toB64u(await K.contentKey(await app.headOf(`t/${m.id}.${part}`), S.priv, S.pub));
+    const one = async (m, part, q = '') => K.toB64u(await K.contentKey(await app.headOf(`t/${m.id}.${part}${q}`), S.priv, S.pub));
     const run = async () => {
       while (work.length) {
         const m = work.shift();
-        try { keys[m.id] = { u: m.u || 0, a: await one(m, 'a'), c: m.cover ? await one(m, 'c').catch(() => null) : null }; }
+        try {
+          const n = app.film(m.id), v = n ? await one(m, 'v', '?n=' + n).catch(() => null) : null;
+          keys[m.id] = { u: m.u || 0, a: await one(m, 'a'), c: m.cover ? await one(m, 'c').catch(() => null) : null, v, n: v ? n : 0 };
+        }
         catch (e) { console.warn('tv klucz', m.id, e); }
       }
     };
@@ -79,11 +83,23 @@ export function createTV(app) {
     warming = prepare([...S.tracks.values()]).catch((e) => console.warn('tv klucze', e)).finally(() => { warming = null; });
   }
 
+  // Telewizor, który nie umie pokazać filmu, przez kwadrans dostaje sam dźwięk (jak dawniej), potem próbujemy znowu.
+  let plain = 0;
+  const isFilm = (md) => { const it = md && (md.items || []).find((i) => i.itemId === md.currentItemId), x = (it && it.media) || (md && md.media); return !!x && x.contentType === 'video/mp4'; };
+  function noFilm(at) {
+    if (Date.now() < plain) return false;
+    plain = Date.now() + 15 * 60e3;
+    app.toast('Telewizor nie wczytał tekstu. Gram sam dźwięk.');
+    load({ at: at > 3 ? at : 0, autoplay: true });
+    return true;
+  }
   // -------------------------------------------------------------- kolejka dla telewizora
   function item(id) {
     const m = S.tracks.get(id), k = keys && keys[id];
     if (!m || !k || !k.a) return null;
-    const info = new (M().MediaInfo)(`${RELAY}${id}.${m.mime === 'audio/mpeg' ? 'mp3' : 'm4a'}?k=${k.a}`, m.mime || 'audio/mp4');
+    const film = k.v && app.words() && Date.now() > plain;
+    const info = film ? new (M().MediaInfo)(`${RELAY}${id}.mp4?k=${k.a}&v=${k.v}&n=${k.n}`, 'video/mp4')
+      : new (M().MediaInfo)(`${RELAY}${id}.${m.mime === 'audio/mpeg' ? 'mp3' : 'm4a'}?k=${k.a}`, m.mime || 'audio/mp4');
     info.streamType = M().StreamType.BUFFERED;
     if (m.duration) info.duration = m.duration;
     const md = new (M().MusicTrackMediaMetadata)();
@@ -117,6 +133,7 @@ export function createTV(app) {
     if (!s || !m) return false;
     if (m.source === 'local') { app.toast('„' + m.title + '” jest tylko na tym urządzeniu, telewizor go nie zagra.'); return false; }
     const no = ++loadNo;
+    let film = false;
     tv.loading = true; tv.playing = autoplay; tv.time = at; tv.at = Date.now(); tv.idle = false; tv.duration = m.duration || 0;
     app.onChange();
     try {
@@ -128,6 +145,7 @@ export function createTV(app) {
       w.ids.forEach((id, i) => { const q = item(id); if (!q) return; if (i === w.at) start = items.length; items.push(q); });
       if (start < 0) throw new Error('nie mogę odczytać utworu z serwera');
       while (items.length > start + 1 && bytes(items) > MAX_BYTES) items.pop();
+      film = items[start].media.contentType === 'video/mp4';
       const qd = new (M().QueueData)();
       qd.name = (S.ctx && S.ctx.name) || 'Muzyka';
       qd.items = items; qd.startIndex = start; qd.startTime = at; qd.repeatMode = mode();
@@ -142,6 +160,7 @@ export function createTV(app) {
       return true;
     } catch (e) {
       console.warn('tv load', e);
+      if (no === loadNo && film && /FAILED|INVALID|error/i.test(why(e)) && noFilm(at)) return true;
       if (no === loadNo) { tv.loading = false; tv.playing = false; app.onChange(); app.toast('Telewizor nie wczytał utworu (' + why(e) + ').'); }
       return false;
     }
@@ -208,6 +227,7 @@ export function createTV(app) {
   let goneT = 0;
   function gone(md, tries = 0) {
     clearTimeout(goneT);
+    if (tv.on && !tv.loading && md.idleReason === 'ERROR' && isFilm(md) && noFilm(tv.time)) return;
     goneT = setTimeout(() => {
       if (!tv.on || tv.loading) return;
       const now = media();
@@ -282,12 +302,13 @@ export function createTV(app) {
   }
   // Port do aplikacji Muzyka (łapie go skrypt w index.html). Dopóki go nie ma, używamy Google Cast z Chrome.
   function native(p) {
-    if (!most) most = createMost({ open: app.openPicker, link: (b) => { tv.linking = b; app.onChange(); } });
+    if (!most) most = createMost({ open: app.openPicker, razem: app.razem, known: app.known, link: (b) => { tv.linking = b; app.onChange(); } });
     if (!tv.native) { if (tv.on) return; init(most); }
     most.adopt(p);
   }
   window.__onport = (p) => native(p);
   tv.appVersion = () => (most && most.version) || '';
+  tv.send = (o) => { if (most) most.send(o); };
   let booting = null;
   tv.boot = async () => {
     for (let i = 0; app.phoneApp && !tv.ready && !window.__port && i < 35; i++) await new Promise((r) => setTimeout(r, 100));
@@ -321,6 +342,7 @@ export function createTV(app) {
 
   // -------------------------------------------------------------- sterowanie
   tv.load = load;
+  tv.film = () => { const md = media(); return !!md && md.playerState !== 'IDLE' && isFilm(md); };
   tv.sync = sync;
   tv.repeat = setRepeat;
   tv.forget = () => { keys = null; };
