@@ -31,7 +31,8 @@ async function networkFirst(req) {
   const cache = await caches.open(V);
   try {
     const res = await Promise.race([
-      fetch(req),
+      // strona główna zawsze sprawdzana na serwerze, inaczej nowa wersja dochodziłaby dopiero po 10 minutach
+      req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req),
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
     ]);
     if (res && res.ok) cache.put(req, res.clone());
