@@ -6,7 +6,7 @@
 // Plan darmowy daje ok. 10 ms procesora na zapytanie, a cały film (9 MB) kosztuje ponad 40 ms. Dlatego na prośbę „od X do końca” oddajemy
 // najwyżej CAP bajtów (206 z krótszym zakresem), a odtwarzacz sam prosi o dalszy ciąg. Pobieramy też tylko potrzebne kawałki plików.
 const SRC = 'https://muzyka.fbcontrol.pl/data/t/';
-const STEP = 1048576, CAP = 1572864;
+const STEP = 1048576, CAP = 1048576;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'range', 'access-control-expose-headers': 'content-length, content-range, accept-ranges' };
 const say = (status, text) => new Response(text, { status, headers: { ...CORS, 'content-type': 'text/plain; charset=utf-8' } });
 
@@ -56,13 +56,20 @@ async function opener(url, k, n) {
   return { size, read };
 }
 // Plik .v: „FBV1”, długość nagłówka, liczba kawałków, początek dźwięku w .a, [obraz, dźwięk]…, nagłówek mp4, obraz.
-async function film(v, a) {
+async function table(v) {
   const h = await v.read(0, 16), d = new DataView(h.buffer, h.byteOffset);
   if (String.fromCharCode(...h.subarray(0, 4)) !== 'FBV1') return null;
   const hl = d.getUint32(4), n = d.getUint32(8), a0 = d.getUint32(12), t = await v.read(16, 16 + n * 8), T = new DataView(t.buffer, t.byteOffset);
   const at = new Uint32Array(n + 1), vo = new Uint32Array(n + 1), ao = new Uint32Array(n + 1), v0 = 16 + n * 8;
   at[0] = hl; vo[0] = v0 + hl; ao[0] = a0;
   for (let i = 0; i < n; i++) { const x = T.getUint32(i * 8), y = T.getUint32(i * 8 + 4); at[i + 1] = at[i] + x + y; vo[i + 1] = vo[i] + x; ao[i + 1] = ao[i] + y; }
+  return { hl, n, a0, v0, at, vo, ao };
+}
+const tables = new Map();
+async function film(v, a, name) {
+  let t0 = tables.get(name);
+  if (!t0) { t0 = await table(v); if (!t0) return null; tables.set(name, t0); while (tables.size > 8) tables.delete(tables.keys().next().value); }
+  const { hl, n, a0, v0, at, vo, ao } = t0;
   if (vo[n] !== v.size || ao[n] > a.size) return null;
   const read = async (from, to) => {
     const out = new Uint8Array(to - from);
@@ -110,7 +117,7 @@ export default {
       if (pic) pic.catch(() => {});
       f = await snd; type = kind(await f.read(0, Math.min(16, f.size)));
       if (!type) return say(403, 'Zły klucz.');
-      if (video) { f = await film(await pic, f); type = 'video/mp4'; if (!f) return say(403, 'Zły klucz.'); }
+      if (video) { f = await film(await pic, f, m[1] + (q.get('n') || '')); type = 'video/mp4'; if (!f) return say(403, 'Zły klucz.'); }
     } catch (e) { if (typeof e === 'number') return say(e === 404 ? 404 : 502, 'Nie ma takiego pliku.'); throw e; }
     const n = f.size, hd = { ...CORS, 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' };
     let a = 0, b = n - 1, status = 200;

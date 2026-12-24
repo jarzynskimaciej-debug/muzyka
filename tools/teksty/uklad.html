@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/style.css">
+<style>
+html,body{margin:0;background:#000;height:auto;overflow:visible}
+#tlo{position:relative;width:1920px;height:1080px;overflow:hidden;color:#fff;font-family:Figtree}
+#tlo .bl{position:absolute;inset:-160px;background-size:cover;background-position:center;filter:blur(90px) saturate(1.25)}
+#tlo .ci{position:absolute;inset:0;background:linear-gradient(100deg,rgba(0,0,0,.50),rgba(0,0,0,.66) 45%,rgba(0,0,0,.72)),color-mix(in srgb,var(--tint) 34%,transparent)}
+#tlo header{position:absolute;left:110px;top:70px;display:flex;align-items:center;gap:18px;font:700 28px Figtree;letter-spacing:.01em}
+#tlo header img{height:58px}
+#tlo .ok{position:absolute;left:110px;top:206px;width:540px;height:540px;border-radius:14px;box-shadow:0 24px 80px rgba(0,0,0,.5);object-fit:cover}
+#tlo .ty{position:absolute;left:110px;top:786px;width:600px}
+#tlo h1{font:800 46px/1.14 Figtree;letter-spacing:-.02em;margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-wrap:balance}
+#tlo .ty p{font:500 29px/1.3 Figtree;color:rgba(255,255,255,.72);margin:10px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tlo .pasek{position:absolute;left:110px;top:1000px;width:540px;height:6px;border-radius:3px;background:rgba(255,255,255,.22)}
+#tlo.bez .ok{left:200px;top:230px;width:620px;height:620px}
+#tlo.bez .ty{left:900px;top:430px;width:860px}
+#tlo.bez h1{font-size:84px;-webkit-line-clamp:3}
+#tlo.bez .ty p{font-size:38px;margin-top:18px}
+#tlo.bez .pasek{left:900px;top:844px;width:820px}
+#txt{width:1080px;padding:0;background:#000;color:#fff;font-family:Figtree}
+#txt p{margin:0;font:800 66px/1.2 Figtree;letter-spacing:-.015em;padding:19px 4px;text-wrap:balance}
+#txt p.bg{font-size:48px;font-weight:700}
+#txt span{white-space:nowrap;display:inline-block}
+#txt .gap{height:104px;padding:0 4px;display:flex;gap:26px;align-items:center}
+#txt .gap i{width:26px;height:26px;border-radius:50%;background:#fff}
+</style><div id="tlo"><div class="bl"></div><div class="ci"></div><header><img src="/icons/fbc.svg">FBControl Player</header><img class="ok"><div class="ty"><h1></h1><p></p></div><div class="pasek"></div></div><div id="txt"></div>
