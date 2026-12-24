@@ -1,7 +1,7 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.1.0';
+import * as K from './crypto.js?v=1.2.0';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -261,6 +261,9 @@ export function createTV(app) {
   tv.sync = sync;
   tv.repeat = setRepeat;
   tv.forget = () => { keys = null; };
+  tv.state = () => (ctx ? ctx.getCastState() : 'brak');
+  // Klucze do plików jednego utworu ({a, c}) — używa ich też „Wyślij link”.
+  tv.keyOf = async (m) => { await prepare([m]); return (keys && keys[m.id]) || null; };
   tv.hasMedia = () => { const md = media(); return !!md && md.playerState !== 'IDLE'; };
   tv.play = (on = true) => {
     if (!ctl || tv.loading) return;

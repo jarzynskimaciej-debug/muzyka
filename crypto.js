@@ -94,14 +94,16 @@ async function fileKey(shared, ephPub, recipPub) {
   return subtle.importKey('raw', h, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
-export async function seal(data, recipPub) {
+export const seal = async (data, recipPub) => (await sealKeyed(data, recipPub)).data;
+// Jak seal, ale oddaje też klucz do tego jednego pliku (potrzebny do linku).
+export async function sealKeyed(data, recipPub) {
   const recip = await subtle.importKey('raw', recipPub, EC, true, []);
   const eph = await subtle.generateKey(EC, true, ['deriveBits']);
   const ephPub = new Uint8Array(await subtle.exportKey('raw', eph.publicKey));
   const shared = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: recip }, eph.privateKey, 256));
   const iv = rand(12);
   const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, await fileKey(shared, ephPub, recipPub), data));
-  return concat(MAGIC, ephPub, iv, ct);
+  return { data: concat(MAGIC, ephPub, iv, ct), key: await sha256(concat(MAGIC, shared, ephPub, recipPub)) };
 }
 
 export async function open(buf, privKey, myPub) {
@@ -121,6 +123,31 @@ export async function contentKey(head, privKey, myPub) {
   const eph = await subtle.importKey('raw', ephPub, EC, false, []);
   const shared = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: eph }, privKey, 256));
   return new Uint8Array(await subtle.digest('SHA-256', concat(MAGIC, shared, ephPub, myPub)));
+}
+
+// ------------------------------------------------------------ link do jednego utworu
+// Adres: /u/#<kod>. Kod (16 znaków) wynika z klucza dźwięku, więc link do utworu jest zawsze ten sam.
+// Plik data/s/<nazwa>.s zawiera klucze TEGO utworu i tytuł, zaszyfrowane kodem. Nazwa pliku nie zdradza kodu.
+const label = (word, code) => sha256(te.encode('muzyka-link|' + word + '|' + code));
+export const shareCode = async (audioKey) => toB64u(await sha256(concat(te.encode('muzyka-link|kod|'), audioKey))).slice(0, 16).replace(/-/g, 'x').replace(/_/g, 'z');   // same litery i cyfry, żeby komunikatory nie ucinały końcówki
+export const shareName = async (code) => hex((await label('plik', code)).slice(0, 12));
+const shareKey = async (code) => subtle.importKey('raw', await label('klucz', code), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+export async function sealShare(rec, code) {
+  let j = JSON.stringify(rec);
+  j += ' '.repeat((512 - (te.encode(j).length % 512)) % 512);   // jednakowa wielkość, żeby nie zdradzać długości tytułu
+  const iv = rand(12);
+  return concat(iv, new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, await shareKey(code), te.encode(j))));
+}
+export async function openShare(buf, code) {
+  const u = new Uint8Array(buf);
+  return JSON.parse(td.decode(await subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, await shareKey(code), u.subarray(12))));
+}
+export const shareRec = (id, m, a, c) => ({ v: 1, id, a: toB64u(a), c: c ? toB64u(c) : null, t: m.title, r: m.artist || '', l: m.album || '', d: m.duration || 0, m: m.mime || 'audio/mp4' });
+// Odszyfrowanie pliku kluczem tylko do niego.
+export async function openWithKey(buf, key) {
+  const u = new Uint8Array(buf);
+  const k = await subtle.importKey('raw', key, { name: 'AES-GCM' }, false, ['decrypt']);
+  return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: u.slice(69, 81) }, k, u.subarray(81)));
 }
 
 export const sealJSON = (obj, pub) => seal(te.encode(JSON.stringify(obj)), pub);

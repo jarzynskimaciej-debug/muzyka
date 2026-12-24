@@ -15,6 +15,7 @@ dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowan
 - `data/t/<id>.a` dźwięk, `.m` opis (tytuł, album, gatunek, czas), `.c` okładka — zaszyfrowane.
 - `data/p/<id>.p` — playlista (zaszyfrowana). Tworzy je odtwarzacz.
 - `data/q/<id>.q` — zlecenie „dodaj utwór do playlisty” (zaszyfrowane).
+- `data/s/<nazwa>.s` — link do jednego utworu: klucze tego utworu + tytuł, zaszyfrowane kodem z linku.
 - `data/sync.enc` — (opcjonalnie) zaszyfrowany klucz GitHub do synchronizacji playlist i wysyłania plików z odtwarzacza.
 
 ## Dodanie utworu (najczęstsze zadanie)
@@ -43,9 +44,17 @@ Co mu się podobało: wesołe historyjki z puentą (karp w wannie), rymy płynne
 pisać w stylu „bardzo mało instrumentów: tylko X i Y; bez basu, bez perkusji, bez syntezatorów; to nie jest ballada” (24.12.2026). Każda następna ma być inna, nie to samo w kółko.
 Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://gemini.google.com/app/7fd0538db40e6f92, poziom myślenia „Podstawowy”.
 
+## Link do jednego utworu (od 1.2.0, 24.12.2026)
+- „Wyślij link” w menu utworu i ikonka w pełnym ekranie → `https://muzyka.fbcontrol.pl/u/#<16 znaków>`. Odbiorca słucha bez hasła, widzi tylko ten utwór.
+- Kod wynika z klucza dźwięku (`shareCode` w crypto.js), więc link jest stały i zna go tylko ktoś z hasłem. Strona odbiorcy: `u/index.html`, `u/u.js`.
+- Plik `data/s/*.s` tworzy `dodaj.mjs` (i odtwarzacz przy wysyłaniu własnego pliku). Dla utworu bez niego: w zalogowanym Chrome `__mzk.shareInfo(id)` + `__mzk.shareFile(id, m, s)`.
+- Unieważnić link = usunąć jego plik `data/s/*.s` (nazwa: `__mzk.shareInfo(id)` → `path`); po usunięciu utworu link też przestaje działać.
+
 ## Telewizor (tv.js + tv/worker.js)
 - Ikonka telewizora na pasku i w pełnym ekranie → Google Cast (Chromecast, Google TV, Android TV), domyślny odbiornik Google. Telewizor dostaje kolejkę
   (do 60 utworów naraz, `LoadRequest.queueData`) i gra ją sam — telefon może zgasnąć. Na iPhonie ten sam przycisk otwiera AirPlay.
+- Android: Chrome nie zgłasza telewizora z góry (`NO_DEVICES_AVAILABLE`), szuka go i pyta o zgodę na sieć dopiero w oknie wyboru — dlatego `openTV`
+  na Androidzie zawsze od razu otwiera okno. Na dole pomocy jest linijka z opisem urządzenia (na zrzut ekranu).
 - Telewizor nie odszyfruje naszych plików, więc pobiera je przez Cloudflare Worker `muzyka-tv` (konto Macieja, plan darmowy, od 24.12.2026):
   `https://muzyka-tv.jarzynskimaciej.workers.dev/<id>.m4a?k=<klucz>` (okładka: `.jpg`). Klucz pasuje tylko do jednego pliku; liczy go odtwarzacz
   (`contentKey` z pierwszych 81 B pliku), trzyma w IndexedDB `kv/tvkeys`. Hasło nie opuszcza urządzenia, Worker niczego nie zapisuje.
@@ -65,5 +74,5 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
-- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js i tv.js, `V` i `SHELL` w sw.js.
+- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
 - Teksty po polsku, prosto.

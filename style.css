@@ -321,7 +321,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .full-art { flex: 1 1 0; display: grid; place-items: center; min-height: 0; container-type: size; }
 .full-art img { width: min(100%, 480px, max(150px, calc(100vh - 430px))); width: min(100cqw, 100cqh, 480px); aspect-ratio: 1; object-fit: cover; border-radius: 8px; box-shadow: 0 16px 48px rgba(0, 0, 0, .5); }
 .full-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.full-meta > div { min-width: 0; }
+.full-meta > div { min-width: 0; flex: 1; }
 .full-title { font-size: 24px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .full-sub { color: rgba(255, 255, 255, .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .full-seek .range::-webkit-slider-thumb { opacity: 1; }
@@ -339,6 +339,8 @@ h1, h2, h3, h4, p { margin: 0; }
 .tvbtn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
 .tv-vol { padding: 6px 20px 10px; }
 .tv-vol .volbox.wide { max-width: none; width: 100%; gap: 12px; }
+.tv-info { font-size: 12px; opacity: .6; margin: 0; overflow-wrap: anywhere; }
+.full-meta .full-share { width: 44px; height: 44px; margin-right: -10px; color: var(--text); flex: none; }
 .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
 .nb { white-space: nowrap; }
 .steps li::marker { color: var(--accent); font-weight: 700; }

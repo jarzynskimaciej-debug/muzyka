@@ -94,9 +94,15 @@ try {
   };
   const id = 't' + K.hex(K.rand(5));
   mkdirSync(join(ROOT, 'data/t'), { recursive: true });
-  writeFileSync(join(ROOT, `data/t/${id}.a`), await K.seal(audio, pub));
+  const a = await K.sealKeyed(audio, pub);
+  writeFileSync(join(ROOT, `data/t/${id}.a`), a.data);
   writeFileSync(join(ROOT, `data/t/${id}.m`), await K.sealJSON(meta, pub));
-  if (coverPath) writeFileSync(join(ROOT, `data/t/${id}.c`), await K.seal(new Uint8Array(readFileSync(coverPath)), pub));
+  const c = coverPath ? await K.sealKeyed(new Uint8Array(readFileSync(coverPath)), pub) : null;
+  if (c) writeFileSync(join(ROOT, `data/t/${id}.c`), c.data);
+  // link do utworu (Wyślij link)
+  const code = await K.shareCode(a.key);
+  mkdirSync(join(ROOT, 'data/s'), { recursive: true });
+  writeFileSync(join(ROOT, `data/s/${await K.shareName(code)}.s`), await K.sealShare(K.shareRec(id, meta, a.key, c && c.key), code));
   idx.tracks.push({ id, h, added: meta.added, u: meta.u });
   writeFileSync(idxPath, JSON.stringify(idx, null, 1) + '\n');
   if (opt.playlist) await queueAdd(opt.playlist, [id]);

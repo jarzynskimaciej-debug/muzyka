@@ -1,12 +1,13 @@
-import * as K from './crypto.js?v=1.1.0';
-import { createTV, castable } from './tv.js?v=1.1.0';
+import * as K from './crypto.js?v=1.2.0';
+import { createTV, castable } from './tv.js?v=1.2.0';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
 const td = new TextDecoder();
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/.test(navigator.userAgent);
 const ACCENTS = [
   ['zloty', 'Złoty', '#dcb766'],
   ['zielony', 'Zielony', '#1ed760'],
@@ -55,6 +56,7 @@ const P = {
   logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',
   back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
   lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+  share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
   tv: 'M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z',
   tvOn: 'M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm18-7H5v1.63c3.96 1.28 7.09 4.41 8.37 8.37H19V7zM1 10v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z',
   phone: 'M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z',
@@ -1598,7 +1600,8 @@ function renderFull() {
     h('div', { class: 'full-art' }, h('img', { src: coverUrl(m.id), alt: '' })),
     h('div', { class: 'full-meta' },
       h('div', {}, h('h2', { class: 'full-title' }, m.title), h('p', { class: 'full-sub' }, subOf(m))),
-      S.cached.has(m.id) ? h('span', { class: 'full-dl', title: 'Na urządzeniu' }, ic('dl', 22, 'acc')) : null),
+      S.cached.has(m.id) ? h('span', { class: 'full-dl', title: 'Na urządzeniu' }, ic('dl', 22, 'acc')) : null,
+      m.source === 'lib' ? h('button', { class: 'iconbtn full-share', 'aria-label': 'Wyślij link', title: 'Wyślij link', onclick: () => shareTrack(m.id) }, ic('share', 24)) : null),
     h('div', { class: 'full-seek' }, seek, h('div', { class: 'times' }, h('span', { class: 'js-cur' }, '0:00'), h('span', { class: 'js-dur' }, '0:00'))),
     h('div', { class: 'full-btns' },
       h('button', { class: 'iconbtn lg js-shuffle', 'aria-label': 'Losowo', onclick: () => setShuffle(!S.shuffle) }, ic('shuffle', 28)),
@@ -1635,10 +1638,17 @@ async function openTV() {
   if (!navigator.onLine) return toast('Do grania na telewizorze potrzebny jest internet.');
   if (castable()) {
     for (const b of $$('.js-tv')) b.classList.add('loading');
-    const ok = await TV.boot();
-    for (let i = 0; ok && !TV.devices && i < 12; i++) await sleep(200);
+    const t0 = Date.now(), ok = await TV.boot();
+    // Na Androidzie Chrome szuka telewizora na dobre dopiero w swoim oknie wyboru (i tam pyta o dostęp do sieci),
+    // więc otwieramy je zawsze, nawet gdy na razie nic nie widać.
+    for (let i = 0; ok && !IS_ANDROID && !TV.devices && i < 12; i++) await sleep(200);
     for (const b of $$('.js-tv')) b.classList.remove('loading');
-    if (ok) return TV.devices ? TV.pick() : tvHelp(true);
+    if (ok && Date.now() - t0 > 4500) return toast('Gotowe. Dotknij ikonki telewizora jeszcze raz.'); // okno musi wyjść prosto z dotknięcia
+    if (ok) {
+      if (!IS_ANDROID && !TV.devices) return tvHelp(true);
+      if (!(await TV.pick()) && !TV.on && !TV.devices) tvHelp(true);
+      return;
+    }
   }
   if (audio.webkitShowPlaybackTargetPicker && audio.src) return audio.webkitShowPlaybackTargetPicker(); // iPhone: AirPlay
   tvHelp(false);
@@ -1650,15 +1660,31 @@ function tvSheet() {
     h('p', { class: 'sheet-note' }, 'Telewizor gra sam. Możesz zgasić ekran albo zamknąć odtwarzacz.' + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.'))));
   renderVolume();
 }
+// Krótki opis urządzenia na dole pomocy — wystarczy zrzut ekranu, żeby było wiadomo, co nie gra.
+async function tvInfo() {
+  const out = ['Muzyka ' + VERSION];
+  try {
+    const u = await navigator.userAgentData.getHighEntropyValues(['platformVersion', 'model', 'fullVersionList']);
+    const b = (u.fullVersionList || []).find((x) => !/Not|Chromium/.test(x.brand));
+    out.push([u.platform, String(u.platformVersion).split('.')[0]].join(' '), u.model, b ? b.brand + ' ' + b.version.split('.')[0] : '');
+  } catch { out.push((navigator.userAgent.match(/(Chrome|Firefox|Version)\/\d+/) || [''])[0]); }
+  if (navigator.connection && navigator.connection.type) out.push('sieć ' + navigator.connection.type);
+  out.push('telewizor ' + TV.state());
+  return out.filter(Boolean).join(', ');
+}
 function tvHelp(search) {
+  const cell = navigator.connection && navigator.connection.type === 'cellular';
+  const info = h('p', { class: 'tv-info' });
+  tvInfo().then((t) => { info.textContent = t; });
   sheet('Graj na telewizorze', h('div', { class: 'prompt' },
-    h('p', {}, search ? 'Nie widzę telewizora. Sprawdź trzy rzeczy:' : 'Ta przeglądarka nie wysyła muzyki na telewizor. Co zrobić:'),
+    h('p', {}, cell ? 'Telefon korzysta teraz z danych komórkowych. Włącz Wi-Fi, to samo co w telewizorze.' : search ? 'Nie widzę telewizora. Sprawdź trzy rzeczy:' : 'Ta przeglądarka nie wysyła muzyki na telewizor. Co zrobić:'),
     h('ol', { class: 'steps' }, (search
-      ? ['Telewizor jest włączony.', ['To urządzenie i telewizor są w tym samym ', h('span', { class: 'nb' }, 'Wi-Fi'), '.'], 'Telewizor ma Chromecast, Google TV albo Android TV.']
+      ? ['Telewizor jest włączony.', ['To urządzenie i telewizor są w tym samym ', h('span', { class: 'nb' }, 'Wi-Fi'), '.'], IS_ANDROID ? 'Chrome ma zgodę „Urządzenia w pobliżu” (Ustawienia telefonu → Aplikacje → Chrome → Uprawnienia).' : 'Telewizor ma Chromecast, Google TV albo Android TV.']
       : ['Otwórz muzyka.fbcontrol.pl w Chrome na komputerze albo na telefonie z Androidem.', 'Dotknij tej samej ikonki telewizora i wybierz telewizor z listy.']).map((t) => h('li', {}, t))),
     h('div', { class: 'row-btns end' },
       h('button', { class: 'pill ghost sm', onclick: () => closeSheet() }, 'Zamknij'),
-      search ? h('button', { class: 'pill sm', onclick: () => { closeSheet(); TV.pick(); } }, 'Szukaj jeszcze raz') : null)));
+      search ? h('button', { class: 'pill sm', onclick: () => { closeSheet(); TV.pick(); } }, 'Szukaj jeszcze raz') : null),
+    info));
 }
 
 // ---------------------------------------------------------------- nakładki (arkusze) i historia
@@ -1704,6 +1730,7 @@ function openTrackMenu(id, ctx, pl, index) {
   const isLib = m.source === 'lib';
   sheet(null, h('div', { class: 'acts' },
     trackHead(id),
+    isLib ? act('share', 'Wyślij link', () => shareTrack(id)) : null,
     act('plAdd', 'Dodaj do playlisty', () => openAddToPl(id)),
     pl ? act('close', 'Usuń z tej playlisty', () => removeFromPl(pl, index)) : null,
     act('playNext', 'Zagraj jako następny', () => playNext(id)),
@@ -1828,7 +1855,8 @@ function renameTrack(id) {
       const meta = { ...m, title, u: Date.now() };
       const clean = metaPublic(meta);
       try {
-        await commitFiles([{ path: `data/t/${id}.m`, data: await K.sealJSON(clean, S.pub) }], (idx) => {
+        const s = await shareInfo(id).catch(() => null);
+        await commitFiles([{ path: `data/t/${id}.m`, data: await K.sealJSON(clean, S.pub) }, ...(s ? [await shareFile(id, meta, s)] : [])], (idx) => {
           const t = idx.tracks.find((x) => x.id === id); if (t) t.u = meta.u; return idx;
         }, 'Zmiana nazwy utworu');
       } catch (e) { return toast('Nie udało się zapisać: ' + e.message); }
@@ -1838,6 +1866,39 @@ function renameTrack(id) {
     if (curId === id) updateMediaSession(m);
     renderAll();
   });
+}
+// Link do jednego utworu: odbiorca słucha bez hasła, reszty biblioteki nie widzi (opis w crypto.js).
+const shareOk = new Set();
+async function shareInfo(id) {
+  const k = await TV.keyOf(S.tracks.get(id));
+  if (!k || !k.a) throw new Error('brak klucza utworu');
+  const code = await K.shareCode(K.fromB64(k.a));
+  return { k, code, path: `s/${await K.shareName(code)}.s`, url: new URL('u/#' + code, BASE).href };
+}
+const shareFile = async (id, m, s) => ({ path: 'data/' + s.path, data: await K.sealShare(K.shareRec(id, m, K.fromB64(s.k.a), s.k.c && K.fromB64(s.k.c)), s.code) });
+async function shareUrl(id) {
+  const s = await shareInfo(id);
+  if (!shareOk.has(id)) {
+    const r = await fetch(dataUrl(s.path), { method: 'HEAD' });
+    if (!r.ok) {
+      if (r.status !== 404 || !S.token) throw new Error('serwer ' + r.status);
+      await commitFiles([await shareFile(id, S.tracks.get(id), s)], null, 'Link do utworu');
+    }
+    shareOk.add(id);
+  }
+  return s.url;
+}
+async function shareTrack(id) {
+  const m = S.tracks.get(id);
+  let url;
+  try { url = await shareUrl(id); }
+  catch (e) { console.warn('link', e); return toast(navigator.onLine ? 'Nie udało się przygotować linku. Spróbuj za chwilę.' : 'Do wysłania linku potrzebny jest internet.'); }
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title: m.title, text: m.title, url }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  if (await copyText(url)) return toast('Skopiowano link do „' + m.title + '”. Wklej go w wiadomości.');
+  promptSheet('Link do utworu', url, 'Gotowe', () => {});
 }
 function metaPublic(m) {
   const { id, source, ...rest } = m;
@@ -1853,6 +1914,8 @@ function deleteTrack(id) {
         try {
           const files = [{ path: `data/t/${id}.a` }, { path: `data/t/${id}.m` }];
           if (m.cover) files.push({ path: `data/t/${id}.c` });
+          const s = await shareInfo(id).catch(() => null);
+          if (s && (await fetch(dataUrl(s.path), { method: 'HEAD', cache: 'no-store' })).ok) files.push({ path: 'data/' + s.path });
           await commitFiles(files, (idx) => { idx.tracks = idx.tracks.filter((t) => t.id !== id); return idx; }, 'Usunięto utwór');
         } catch (e) { return toast('Nie udało się usunąć: ' + e.message); }
       }
@@ -1888,11 +1951,15 @@ async function uploadTrack(id) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const cover = await getBlob('cover', id);
     const meta = { ...metaPublic(m), u: Date.now() };
+    const a = await K.sealKeyed(bytes, S.pub);
+    const c = cover ? await K.sealKeyed(new Uint8Array(await cover.arrayBuffer()), S.pub) : null;
+    const code = await K.shareCode(a.key);
     const files = [
-      { path: `data/t/${id}.a`, data: await K.seal(bytes, S.pub) },
+      { path: `data/t/${id}.a`, data: a.data },
       { path: `data/t/${id}.m`, data: await K.sealJSON(meta, S.pub) },
     ];
-    if (cover) files.push({ path: `data/t/${id}.c`, data: await K.seal(new Uint8Array(await cover.arrayBuffer()), S.pub) });
+    if (c) files.push({ path: `data/t/${id}.c`, data: c.data });
+    files.push({ path: `data/s/${await K.shareName(code)}.s`, data: await K.sealShare(K.shareRec(id, meta, a.key, c && c.key), code) });
     const hh = K.hex((await K.sha256(bytes)).slice(0, 8));
     await commitFiles(files, (idx) => { if (!idx.tracks.some((t) => t.id === id)) idx.tracks.push({ id, h: hh, added: m.added, u: meta.u }); return idx; }, 'Dodano utwór: ' + m.title.slice(0, 60));
     m.source = 'lib'; m.u = meta.u;
@@ -2147,4 +2214,4 @@ function onKey(e) {
 }
 
 // do testów
-window.__mzk = { S, K, version: VERSION };
+window.__mzk = { S, K, version: VERSION, shareInfo, shareFile };
