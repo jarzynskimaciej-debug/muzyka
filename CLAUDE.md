@@ -39,6 +39,7 @@ W Chrome Macieja: gemini.google.com/app → „+” → „Twórz muzykę” →
 W poleceniu pisać: „z moim własnym, oryginalnym tekstem, tekst jest nowy, użyj go w całości”. NIE pisać „słowo w słowo” — Gemini uznaje wtedy tekst za
 chroniony i śpiewa coś innego. Pobranie: przycisk ↓ na okładce → „Wideo” (pełna jakość 192 kb/s, z tagami i napisami, plik trafia na Pulpit).
 Napisy w pliku (ścieżka `s:0`) pokazują, co naprawdę zaśpiewano — porównać z tekstem. Maciej nie chce ballad ani balladowego rocka (24.12.2026).
+Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://gemini.google.com/app/7fd0538db40e6f92, poziom myślenia „Podstawowy”.
 
 ## Aplikacja na Androida (Muzyka.apk)
 - Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle).
