@@ -62,6 +62,12 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 - Gdy telewizor nie gra: dash.cloudflare.com → muzyka-tv → Observability — widać każde pobranie przez telewizor (status 200/206 = serwis działa).
   Na telewizorze Macieja (Android TV) gra naprawdę od 24.12.2026, pauza pilotem działa. Napisu „Default Media Receiver” ani klawiszy pilota
   w odbiorniku Google nie da się zmienić bez płatnej rejestracji (5 USD) — Maciej odmówił stanowczo, NIE proponować. Zamiast tego jest własna aplikacja (niżej).
+- **Wygaszony telefon (od 1.4.0, 24.12.2026):** Chrome na Androidzie nie wznawia zerwanego połączenia (w jego kodzie: `setEnableReconnectionService(false)`,
+  `setResumeSavedSession(false)`), a uśpiony telefon je zrywa; telewizor gra dalej, ale telefon nie ma już przycisków. Dlatego, gdy gra telewizor, telefon z Androidem
+  odtwarza w kółko dźwięk nie do usłyszenia (`hum` w tv.js: 25 Hz, −45 dB; zupełnej ciszy Chrome nie liczy) — nie zasypia, a ekran blokady ma przyciski sterujące telewizorem.
+  Na pauzie trzyma tak 10 min. Gdy mimo to się zerwie: pasek „Brak połączenia z: … [Połącz]” (`lost`, `whereNow` w app.js, notatka `localStorage mzk.tv`).
+  Ponowne połączenie uruchamia odbiornik od nowa (`setRelaunchIfRunning(true)`), więc wczytujemy kolejkę w miejscu, w którym telewizor powinien być.
+  Na telefonie Macieja jeszcze nie potwierdzone. Gdyby nadal zrywało: Ustawienia telefonu → Aplikacje → Chrome → Bateria → Bez ograniczeń.
 - Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
 - W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
@@ -83,7 +89,7 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 - Most `window.FBTV` (Java → strona): `listen, stop, mode, awake, exit`; strona → `window.__pilot(nazwa, wciśnięty, powtórzenie)`, `window.__telefon(dane)`.
 - Logowanie bez wpisywania hasła: telewizor pokazuje kod QR `#/tv/<adres w domowej sieci>/<jednorazowy klucz publiczny>` i 4-cyfrowy kod kontrolny (`ekran-kod.js`);
   telefon z zalogowaną Muzyką szyfruje klucz biblioteki tylko dla tego telewizora i otwiera `http://192.168…:8099/l?d=…`. Nic nie idzie przez internet.
-- Instalacja: Maciej nie chce sam przeklikiwać telewizora. `android-tv/laptop/Telewizor.bat` (kopia na Pulpicie laptopa, uruchamia ją ON) łączy się z telewizorem jak
+- **Odłożone 24.12.2026 („narazie odpuśćmy”) — nie wracać do instalacji, dopóki sam nie poprosi.** Maciej nie chce sam przeklikiwać telewizora. `android-tv/laptop/Telewizor.bat` (kopia na Pulpicie laptopa, uruchamia ją ON) łączy się z telewizorem jak
   aplikacja Google TV (biblioteka androidtvremote2), otwiera sklep, Downloader i wpisuje adres; zgody klika on. Gdy coś nie wyjdzie, zostaje `Telewizor_dziennik.txt` na Pulpicie.
   Telewizora nie ma na koncie Google Play jarzynskimaciej@gmail.com (24.12.2026), więc zdalna instalacja ze sklepu odpada.
 - Sprawdzone w przeglądarce udającej telewizor; na prawdziwym telewizorze jeszcze nie (24.12.2026).

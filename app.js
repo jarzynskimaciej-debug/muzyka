@@ -1,7 +1,7 @@
-import * as K from './crypto.js?v=1.3.0';
-import { createTV, castable } from './tv.js?v=1.3.0';
+import * as K from './crypto.js?v=1.4.0';
+import { createTV, castable } from './tv.js?v=1.4.0';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -202,17 +202,26 @@ const root = document.getElementById('app');
 
 // ---------------------------------------------------------------- gdzie gra: to urządzenie albo telewizor
 const TV = createTV({
-  S, headOf, toast,
+  S, headOf, toast, hold: IS_ANDROID,
   kvGet: (k) => DB.get('kv', k),
   kvPut: (k, v) => DB.put('kv', v, k),
-  onChange() { if (TV.on) setLoading(TV.loading); renderPlayState(); renderVolume(); renderTV(); onTime(); },
+  onChange() { if (TV.on) { setLoading(TV.loading); tvSession(); } renderPlayState(); renderVolume(); renderTV(); onTime(); },
   onTime,
   // Połączono: utwór przechodzi na telewizor w tym samym miejscu. Po odświeżeniu strony (resumed) telewizor gra dalej.
+  // Po zerwanym połączeniu wracamy tam, gdzie telewizor jest teraz (Chrome na Androidzie uruchamia wtedy odbiornik od nowa).
   onStart({ resumed }) {
-    const t = audio.currentTime || 0, was = !audio.paused;
+    const t = audio.currentTime || 0, was = !audio.paused, back = lost && !was ? whereNow(lost) : null;
     audio.pause();
+    setLost(null);
     if (resumed) return;
     if (!curId) return toast('Połączono: ' + TV.name + '. Wybierz utwór.');
+    if (back) {
+      S.qi = back.qi; curId = S.queue[S.qi];
+      updateMediaSession(S.tracks.get(curId)); saveState(); renderAll();
+      toast('Znowu połączono: ' + TV.name);
+      TV.load({ at: back.time, autoplay: back.playing });
+      return;
+    }
     toast(was ? 'Gra na: ' + TV.name : 'Połączono: ' + TV.name + '. Naciśnij play.');
     TV.load({ at: t, autoplay: was });
   },
@@ -229,14 +238,72 @@ const TV = createTV({
     updateMediaSession(S.tracks.get(id)); saveState(); renderAll();
   },
   onFinish() { S.qi = 0; curId = S.queue[0] || curId; saveState(); renderAll(); },
-  // Rozłączono: wracamy na to urządzenie w tym samym miejscu; gra dalej tylko wtedy, gdy to Maciej wrócił przyciskiem.
-  onEnd({ time, playing, user }) {
-    setLoading(false);
-    if (!S.priv) return;
-    toast('Odtwarzanie wróciło na to urządzenie.');
+  // Rozłączono. Gdy to Maciej wrócił przyciskiem — gra dalej tutaj. Gdy połączenie się zerwało, telewizor zwykle gra dalej sam:
+  // zostajemy na pauzie i pokazujemy pasek „Połącz”.
+  onEnd({ name, time, at, playing, idle, user }) {
+    setLoading(false); setMSState('paused'); msKey = '';
+    if (!S.priv) return setLost(null);
+    updateMediaSession(S.tracks.get(curId));
+    const gone = !user && !idle && curId ? { name, qi: S.qi, time, at, playing } : null;
+    setLost(gone);
+    if (user) toast('Odtwarzanie wróciło na to urządzenie.');
     if (curId) playAt(S.qi, { autoplay: user && playing, at: time });
   },
 });
+// ---- zerwane połączenie z telewizorem
+const LOST_MAX = 3 * 3600e3;
+let lost = null, msKey = '';
+function setLost(x) {
+  lost = x;
+  tvNote(x);
+  renderLost();
+}
+// Notatka na dysku: gdy system zamknie aplikację w tle, po otwarciu wiemy, że telewizor gra.
+function tvNote(x) { try { if (x) localStorage.setItem('mzk.tv', JSON.stringify(x)); else localStorage.removeItem('mzk.tv'); } catch {} }
+function tvNow() { return TV.on && !TV.idle && curId ? { name: TV.name, qi: S.qi, time: TV.time, at: TV.at, playing: TV.playing } : null; }
+// Gdzie telewizor powinien być teraz: liczymy od ostatniej znanej chwili przez kolejne utwory.
+function whereNow(x) {
+  let qi = Math.max(0, Math.min(x.qi, S.queue.length - 1)), t = x.time || 0;
+  if (!x.playing) return { qi, time: t, playing: false };
+  t += Math.max(0, (Date.now() - x.at) / 1000);
+  for (let i = 0; i < 5000; i++) {
+    const m = S.tracks.get(S.queue[qi]), d = m && m.duration;
+    if (!d) return { qi, time: 0, playing: true };
+    if (t < d - 1) return { qi, time: t, playing: true };
+    t = Math.max(0, t - d);
+    if (S.repeat === 'one') continue;
+    if (qi + 1 < S.queue.length) qi += 1; else if (S.repeat === 'all') qi = 0; else return null;   // kolejka się skończyła
+  }
+  return null;
+}
+function renderLost() {
+  const el = $('#tvlost');
+  if (!el) return;
+  el.hidden = !lost;
+  if (lost) el.replaceChildren(
+    h('span', {}, 'Brak połączenia z: ', h('b', {}, lost.name || 'telewizor')),
+    h('button', { class: 'pill sm', onclick: openTV }, 'Połącz'),
+    h('button', { class: 'iconbtn', 'aria-label': 'Zamknij', onclick: () => setLost(null) }, ic('close', 20)));
+  renderTV();
+}
+// Po otwarciu aplikacji: Chrome próbuje wrócić sam; gdy się nie uda, pokazujemy pasek.
+async function tvReturn() {
+  let x = null;
+  try { x = JSON.parse(localStorage.getItem('mzk.tv') || 'null'); } catch {}
+  if (!x || Date.now() - x.at > LOST_MAX || !S.queue.length || !whereNow(x)) { tvNote(null); return void setTimeout(() => { if (S.priv) TV.boot(); }, 2500); }
+  await TV.boot();
+  for (let i = 0; i < 25 && !TV.on; i++) await sleep(200);
+  if (!TV.on && S.priv && audio.paused) setLost(x);
+}
+// Ekran blokady, gdy gra telewizor
+function tvSession() {
+  const k = [curId, TV.playing, TV.name].join('|');
+  if (k === msKey) return;
+  msKey = k;
+  updateMediaSession(S.tracks.get(curId));
+  setMSState(TV.playing ? 'playing' : 'paused');
+  tvNote(tvNow());
+}
 const isPlaying = () => (TV.on ? TV.playing : !audio.paused && !!audio.src);
 const curTime = () => (TV.on ? TV.time : audio.currentTime) || 0;
 const curDur = () => { const d = TV.on ? TV.duration : audio.duration; return d && isFinite(d) ? d : (S.tracks.get(curId) || {}).duration || 0; };
@@ -1031,8 +1098,8 @@ audio.addEventListener('ended', () => {
   }
   next(false);
 });
-audio.addEventListener('play', () => { renderPlayState(); setMSState('playing'); });
-audio.addEventListener('pause', () => { renderPlayState(); setMSState('paused'); saveState(); });
+audio.addEventListener('play', () => { if (lost) setLost(null); renderPlayState(); setMSState('playing'); });
+audio.addEventListener('pause', () => { renderPlayState(); if (!TV.on) setMSState('paused'); saveState(); });
 audio.addEventListener('timeupdate', onTime);
 audio.addEventListener('loadedmetadata', onTime);
 audio.addEventListener('waiting', () => setLoading(true));
@@ -1043,7 +1110,7 @@ audio.addEventListener('error', () => {
   const m = S.tracks.get(curId);
   toast('Ten plik nie chce się odtworzyć' + (m ? ': „' + m.title + '”' : '') + '.');
 });
-setInterval(() => { if (isPlaying()) saveState(); }, 5000);
+setInterval(() => { if (isPlaying()) { saveState(); if (TV.on) tvNote(tvNow()); } }, 5000);
 
 function setLoading(on) { for (const el of $$('.js-play')) el.classList.toggle('loading', on); }
 
@@ -1082,7 +1149,7 @@ function updateMediaSession(m) {
   let art = coverUrl(m.id);
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: m.title, artist: m.artist || m.album || 'Muzyka', album: m.album || '',
+      title: m.title, artist: TV.on ? (TV.playing ? 'Gra na: ' : 'Pauza na: ') + TV.name : m.artist || m.album || 'Muzyka', album: m.album || '',
       artwork: art ? [{ src: art, sizes: '512x512', type: art.startsWith('data:') ? 'image/jpeg' : (m.cover || 'image/jpeg') }] : [],
     });
   } catch (e) { console.warn(e); }
@@ -1092,7 +1159,8 @@ function setupMediaSession() {
   if (!('mediaSession' in navigator)) return;
   const set = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
   set('play', () => { if (TV.on || !audio.src) toggle(); else audio.play(); });
-  set('pause', () => { if (TV.on) TV.play(false); else audio.pause(); });
+  // na pauzie telewizora telefon nadal trzyma połączenie i system pokazuje „pauza” — wtedy przycisk wznawia
+  set('pause', () => { if (TV.on) toggle(); else audio.pause(); });
   set('previoustrack', prev);
   set('nexttrack', () => next(true));
   set('seekto', (d) => { if (!TV.on && d.fastSeek && audio.fastSeek) { audio.fastSeek(d.seekTime); onTime(); } else seekTo(d.seekTime); });
@@ -1119,6 +1187,7 @@ function showApp() {
         tabLink('library', 'Biblioteka', 'lib', 'lib'))),
     h('div', { class: 'full', id: 'full', hidden: true }),
     h('div', { class: 'sheet-wrap', id: 'sheet', hidden: true }),
+    h('div', { class: 'tvlost', id: 'tvlost', role: 'status', hidden: true }),
     h('div', { class: 'toasts', id: 'toasts', 'aria-live': 'polite' }),
     h('input', { type: 'file', id: 'file', hidden: true, multiple: true, accept: 'audio/*,video/mp4,.mp3,.m4a,.mp4,.aac,.wav,.ogg,.opus,.flac', onchange: (e) => { importFiles([...e.target.files]); e.target.value = ''; } }));
   if (S.canVolume) { audio.volume = S.settings.volume; }
@@ -1129,7 +1198,7 @@ function showApp() {
   if (st && S.queue.length) { curId = S.queue[S.qi]; restoreTrack(st.t || 0); }
   if (EK) { audio.volume = 1; if (S.repeat === 'off') S.repeat = 'all'; EK.mount(); return; }
   document.addEventListener('keydown', onKey);
-  setTimeout(() => { if (S.priv) TV.boot(); }, 2500);
+  tvReturn();
 }
 async function restoreTrack(t) {
   const id = curId;
@@ -1641,11 +1710,11 @@ function renderFull() {
 
 // ---------------------------------------------------------------- telewizor
 function renderTV() {
-  const label = TV.on ? 'Gra na: ' + TV.name : 'Graj na telewizorze';
+  const label = TV.on ? 'Gra na: ' + TV.name : lost ? 'Połącz ponownie z: ' + lost.name : 'Graj na telewizorze';
   for (const b of $$('.js-tv')) {
     const big = b.classList.contains('big-ic');
     b.replaceChildren(ic(TV.on ? 'tvOn' : 'tv', big ? 24 : 20));
-    if (big && TV.on) b.append(h('span', {}, TV.name));
+    if (big && (TV.on || lost)) b.append(h('span', {}, TV.on ? TV.name : 'Połącz: ' + lost.name));
     b.classList.toggle('acc', TV.on);
     b.setAttribute('aria-label', label);
     b.title = label;
@@ -1677,7 +1746,7 @@ function tvSheet() {
   sheet('Gra na: ' + TV.name, h('div', { class: 'acts' },
     TV.canVolume ? h('div', { class: 'tv-vol' }, volumeCtl('wide')) : null,
     act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
-    h('p', { class: 'sheet-note' }, 'Telewizor gra sam. Możesz zgasić ekran albo zamknąć odtwarzacz.' + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.'))));
+    h('p', { class: 'sheet-note' }, (IS_ANDROID ? 'Możesz zgasić ekran. Przyciski do telewizora są też na ekranie blokady.' : 'Telewizor gra sam. Możesz zamknąć odtwarzacz.') + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.'))));
   renderVolume();
 }
 // Krótki opis urządzenia na dole pomocy — wystarczy zrzut ekranu, żeby było wiadomo, co nie gra.
@@ -2216,6 +2285,7 @@ function confirmLogout() {
 }
 async function logout(msg) {
   if (TV.on) TV.stop();
+  setLost(null);
   audio.pause();
   audio.removeAttribute('src');
   curId = null; S.priv = null; S.token = null; S.queue = []; S.order = [];
