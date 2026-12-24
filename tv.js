@@ -1,7 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.4.0';
+import * as K from './crypto.js?v=1.5.0';
+import { createMost } from './most.js?v=1.5.0';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -13,11 +14,13 @@ export const castable = () => 'PresentationRequest' in window;   // Chrome i pok
 // app: { S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(),
 //        onEnd({name, time, at, playing, idle, user}) }
 export function createTV(app) {
-  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true };
+  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false };
   const S = app.S;
   let ctx = null, player = null, ctl = null;
   let watched = null, curItem = null, loadNo = 0, count = Infinity, userStop = false, volAt = 0, seekAt = 0;
-  const M = () => chrome.cast.media;
+  // skąd bierzemy „Google Cast”: z aplikacji na Androidzie (most.js) albo z Chrome
+  let most = null, api = null;
+  const M = () => api.cast.media;
   const session = () => (ctx ? ctx.getCurrentSession() : null);
   const media = () => { const s = session(); return s ? s.getMediaSession() : null; };
   const why = (e) => String((e && (e.code || e.description || e.message)) || e || 'nieznany błąd');
@@ -37,7 +40,7 @@ export function createTV(app) {
     return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
   }
   function hold() {
-    if (!app.hold || !tv.on) return;
+    if (!app.hold || !tv.on || tv.native) return;
     if (!hum) { hum = new Audio(humUrl()); hum.loop = true; hum.disableRemotePlayback = true; }
     if (hum.paused) hum.play().catch(() => addEventListener('pointerup', hold, { once: true }));   // po odświeżeniu strony wolno dopiero po dotknięciu
   }
@@ -46,7 +49,7 @@ export function createTV(app) {
     if (hum) { const u = hum.src; hum.pause(); hum.removeAttribute('src'); hum.load(); URL.revokeObjectURL(u); hum = null; }
   }
   function keepAwake() {
-    if (!app.hold || !tv.on) return;
+    if (!app.hold || !tv.on || tv.native) return;
     if (tv.playing || tv.loading) { clearTimeout(humT); humT = 0; hold(); }
     else if (!humT) humT = setTimeout(() => { if (hum && !tv.playing) hum.pause(); }, HOLD_PAUSED);
   }
@@ -89,7 +92,7 @@ export function createTV(app) {
     // a w miejscu albumu nazwa odtwarzacza (odbiornik Google przedstawia się jako „Default Media Receiver”).
     if (m.artist || m.album) md.artist = m.artist || m.album;
     md.albumName = 'FBControl Player';
-    if (k.c) md.images = [new chrome.cast.Image(`${RELAY}${id}.jpg?k=${k.c}`)];
+    if (k.c) md.images = [new api.cast.Image(`${RELAY}${id}.jpg?k=${k.c}`)];
     info.metadata = md;
     info.customData = { id };
     const q = new (M().QueueItem)(info);
@@ -230,10 +233,10 @@ export function createTV(app) {
   // -------------------------------------------------------------- połączenie
   function started(resumed) {
     const s = session(), dev = s && s.getCastDevice();
-    resumed = resumed || tv.hasMedia();
+    resumed = resumed || (tv.hasMedia() && S.tracks.has(idOf(media())));
     tv.on = true; tv.name = (dev && dev.friendlyName) || 'telewizor';
     watched = null; curItem = null; userStop = false; count = Infinity;
-    if (s) s.addEventListener(cast.framework.SessionEventType.MEDIA_SESSION, watch);
+    if (s) s.addEventListener(api.framework.SessionEventType.MEDIA_SESSION, watch);
     tv.at = Date.now(); tv.idle = !resumed;
     readPlayer();
     hold();
@@ -244,37 +247,52 @@ export function createTV(app) {
   function ended() {
     const last = { name: tv.name, time: tv.time, at: tv.at, playing: tv.playing, idle: tv.idle, user: userStop };
     drop();
-    Object.assign(tv, { on: false, playing: false, loading: false, name: '', time: 0, idle: true });
+    Object.assign(tv, { on: false, playing: false, loading: false, name: '', time: 0, idle: true, linking: false });
     loadNo++; watched = null; curItem = null; userStop = false;
     app.onEnd(last);
     app.onChange();
   }
-  function init() {
-    const F = cast.framework, E = F.RemotePlayerEventType, X = F.SessionState;
-    ctx = F.CastContext.getInstance();
+  function init(from) {
+    api = from;
+    const F = api.framework, E = F.RemotePlayerEventType, X = F.SessionState;
+    const my = (ctx = F.CastContext.getInstance());
+    tv.native = !!most && api === most;
     player = new F.RemotePlayer();
     ctl = new F.RemotePlayerController(player);
-    const devices = () => { tv.devices = ctx.getCastState() !== F.CastState.NO_DEVICES_AVAILABLE; if (tv.devices) setTimeout(warm, 1500); app.onChange(); };
+    const devices = () => { if (ctx !== my) return; tv.devices = ctx.getCastState() !== F.CastState.NO_DEVICES_AVAILABLE; if (tv.devices) setTimeout(warm, 1500); app.onChange(); };
     ctx.addEventListener(F.CastContextEventType.CAST_STATE_CHANGED, devices);
     ctx.addEventListener(F.CastContextEventType.SESSION_STATE_CHANGED, (e) => {
+      if (ctx !== my) return;
       if (e.sessionState === X.SESSION_STARTED) started(false);
       else if (e.sessionState === X.SESSION_RESUMED) started(true);
       else if (e.sessionState === X.SESSION_ENDED && tv.on) ended();
     });
-    ctl.addEventListener(E.CURRENT_TIME_CHANGED, () => { if (tv.on) { readPlayer(); app.onTime(); } });
+    ctl.addEventListener(E.CURRENT_TIME_CHANGED, () => { if (tv.on && ctx === my) { readPlayer(); app.onTime(); } });
     for (const n of [E.IS_PAUSED_CHANGED, E.PLAYER_STATE_CHANGED, E.IS_MEDIA_LOADED_CHANGED, E.MEDIA_INFO_CHANGED, E.VOLUME_LEVEL_CHANGED, E.IS_MUTED_CHANGED, E.CAN_CONTROL_VOLUME_CHANGED]) {
-      ctl.addEventListener(n, () => { if (!tv.on) return; readPlayer(); watch(); app.onChange(); });
+      ctl.addEventListener(n, () => { if (!tv.on || ctx !== my) return; readPlayer(); watch(); app.onChange(); });
     }
-    ctx.setOptions({ receiverApplicationId: M().DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED, language: 'pl' });
+    ctx.setOptions({ receiverApplicationId: M().DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: api.cast.AutoJoinPolicy.ORIGIN_SCOPED, language: 'pl' });
     tv.ready = true;
     devices();
   }
+  // Port do aplikacji Muzyka (łapie go skrypt w index.html). Dopóki go nie ma, używamy Google Cast z Chrome.
+  function native(p) {
+    if (!most) most = createMost({ open: app.openPicker, link: (b) => { tv.linking = b; app.onChange(); } });
+    if (!tv.native) { if (tv.on) return; init(most); }
+    most.adopt(p);
+  }
+  window.__onport = (p) => native(p);
   let booting = null;
-  tv.boot = () => {
-    if (tv.ready) return Promise.resolve(true);
+  tv.boot = async () => {
+    for (let i = 0; app.phoneApp && !tv.ready && !window.__port && i < 35; i++) await new Promise((r) => setTimeout(r, 100));
+    if (window.__port && !tv.native) native(window.__port);
+    if (tv.ready) return true;
+    return bootChrome();
+  };
+  const bootChrome = () => {
     if (!castable() || !navigator.onLine) return Promise.resolve(false);
     booting = booting || new Promise((done) => {
-      window.__onGCastApiAvailable = (yes) => { try { if (yes && !tv.ready) init(); } catch (e) { console.warn('tv start', e); } done(tv.ready); };
+      window.__onGCastApiAvailable = (yes) => { try { if (yes && !tv.ready) init({ cast: chrome.cast, framework: cast.framework }); } catch (e) { console.warn('tv start', e); } done(tv.ready); };
       const s = document.createElement('script');
       s.src = SDK; s.async = true;
       s.onerror = () => { s.remove(); done(false); };
@@ -284,9 +302,9 @@ export function createTV(app) {
     return booting;
   };
   // Okno wyboru telewizora (musi wyjść prosto z dotknięcia przycisku).
-  tv.pick = async () => {
+  tv.pick = async (last) => {
     let c = null;
-    try { c = await ctx.requestSession(); } catch (e) { c = e; }
+    try { c = await ctx.requestSession(last); } catch (e) { c = e; }
     if (!c) return true;
     c = why(c);
     if (c === 'cancel') return false;

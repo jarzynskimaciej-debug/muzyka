@@ -1,7 +1,7 @@
-import * as K from './crypto.js?v=1.4.0';
-import { createTV, castable } from './tv.js?v=1.4.0';
+import * as K from './crypto.js?v=1.5.0';
+import { createTV, castable } from './tv.js?v=1.5.0';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -10,6 +10,9 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform
 const IS_BIG = /FBControlTV/.test(navigator.userAgent) || new URLSearchParams(location.search).has('tv');   // aplikacja na telewizorze
 let EK = null;   // ekran telewizora (ekran.js)
 const IS_ANDROID = /Android/.test(navigator.userAgent);
+// Aplikacja Muzyka na Androidzie: sama trzyma telewizor (most.js). Wybór telewizora to jej okno.
+const IN_APK = (() => { try { if (/^android-app:\/\/pl\.fbcontrol\.muzyka/.test(document.referrer)) sessionStorage.setItem('mzk.apk', '1'); return sessionStorage.getItem('mzk.apk') === '1'; } catch { return false; } })();
+const openPicker = (what) => { location.href = 'intent://tv/' + what + '#Intent;scheme=fbcmuzyka;package=pl.fbcontrol.muzyka;end'; };
 const ACCENTS = [
   ['zloty', 'Złoty', '#dcb766'],
   ['zielony', 'Zielony', '#1ed760'],
@@ -202,7 +205,7 @@ const root = document.getElementById('app');
 
 // ---------------------------------------------------------------- gdzie gra: to urządzenie albo telewizor
 const TV = createTV({
-  S, headOf, toast, hold: IS_ANDROID,
+  S, headOf, toast, hold: IS_ANDROID, phoneApp: IN_APK, openPicker,
   kvGet: (k) => DB.get('kv', k),
   kvPut: (k, v) => DB.put('kv', v, k),
   onChange() { if (TV.on) { setLoading(TV.loading); tvSession(); } renderPlayState(); renderVolume(); renderTV(); onTime(); },
@@ -213,9 +216,9 @@ const TV = createTV({
     const t = audio.currentTime || 0, was = !audio.paused, back = lost && !was ? whereNow(lost) : null;
     audio.pause();
     setLost(null);
-    if (resumed) return;
+    if (resumed && !was) return;      // telewizor już gra naszą kolejkę — tylko przejmujemy przyciski
     if (!curId) return toast('Połączono: ' + TV.name + '. Wybierz utwór.');
-    if (back) {
+    if (back && !resumed) {
       S.qi = back.qi; curId = S.queue[S.qi];
       updateMediaSession(S.tracks.get(curId)); saveState(); renderAll();
       toast('Znowu połączono: ' + TV.name);
@@ -1609,7 +1612,7 @@ function renderBar() {
   if (m) {
     $('.np-art', bar).src = coverUrl(m.id);
     $('.np-title', bar).textContent = m.title;
-    $('.np-sub', bar).textContent = TV.on ? 'Gra na: ' + TV.name : subOf(m);
+    $('.np-sub', bar).textContent = TV.on ? tvLabel() : subOf(m);
     $('.np-sub', bar).classList.toggle('acc', TV.on);
     bar.dataset.tint = m.id;
     bar.style.setProperty('--tint', colorOf(m.id));
@@ -1709,8 +1712,9 @@ function renderFull() {
 }
 
 // ---------------------------------------------------------------- telewizor
+const tvLabel = () => (TV.linking ? 'Łączę z: ' : 'Gra na: ') + TV.name;
 function renderTV() {
-  const label = TV.on ? 'Gra na: ' + TV.name : lost ? 'Połącz ponownie z: ' + lost.name : 'Graj na telewizorze';
+  const label = TV.on ? tvLabel() : lost ? 'Połącz ponownie z: ' + lost.name : 'Graj na telewizorze';
   for (const b of $$('.js-tv')) {
     const big = b.classList.contains('big-ic');
     b.replaceChildren(ic(TV.on ? 'tvOn' : 'tv', big ? 24 : 20));
@@ -1720,7 +1724,7 @@ function renderTV() {
     b.title = label;
   }
   const sub = $('.np-sub'), m = S.tracks.get(curId);
-  if (sub && m) { sub.textContent = TV.on ? 'Gra na: ' + TV.name : subOf(m); sub.classList.toggle('acc', TV.on); }
+  if (sub && m) { sub.textContent = TV.on ? tvLabel() : subOf(m); sub.classList.toggle('acc', TV.on); }
 }
 async function openTV() {
   if (TV.on) return tvSheet();
@@ -1735,7 +1739,7 @@ async function openTV() {
     if (ok && Date.now() - t0 > 4500) return toast('Gotowe. Dotknij ikonki telewizora jeszcze raz.'); // okno musi wyjść prosto z dotknięcia
     if (ok) {
       if (!IS_ANDROID && !TV.devices) return tvHelp(true);
-      if (!(await TV.pick()) && !TV.on && !TV.devices) tvHelp(true);
+      if (!(await TV.pick(!!lost)) && !TV.on && !TV.devices) tvHelp(true);
       return;
     }
   }
@@ -1746,7 +1750,8 @@ function tvSheet() {
   sheet('Gra na: ' + TV.name, h('div', { class: 'acts' },
     TV.canVolume ? h('div', { class: 'tv-vol' }, volumeCtl('wide')) : null,
     act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
-    h('p', { class: 'sheet-note' }, (IS_ANDROID ? 'Możesz zgasić ekran. Przyciski do telewizora są też na ekranie blokady.' : 'Telewizor gra sam. Możesz zamknąć odtwarzacz.') + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.'))));
+    IN_APK && !TV.native ? act('dl', 'Zainstaluj nowszą aplikację (stałe połączenie)', () => { location.href = 'Muzyka.apk'; }) : null,
+    h('p', { class: 'sheet-note' }, (TV.native ? 'Połączenie trzyma aplikacja, także przy zgaszonym ekranie. Przyciski są na ekranie blokady, a głośność telewizora zmieniasz też bocznymi przyciskami telefonu.' : IS_ANDROID ? 'Możesz zgasić ekran. Przyciski do telewizora są też na ekranie blokady.' : 'Telewizor gra sam. Możesz zamknąć odtwarzacz.') + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.'))));
   renderVolume();
 }
 // Krótki opis urządzenia na dole pomocy — wystarczy zrzut ekranu, żeby było wiadomo, co nie gra.
@@ -1758,7 +1763,7 @@ async function tvInfo() {
     out.push([u.platform, String(u.platformVersion).split('.')[0]].join(' '), u.model, b ? b.brand + ' ' + b.version.split('.')[0] : '');
   } catch { out.push((navigator.userAgent.match(/(Chrome|Firefox|Version)\/\d+/) || [''])[0]); }
   if (navigator.connection && navigator.connection.type) out.push('sieć ' + navigator.connection.type);
-  out.push('telewizor ' + TV.state());
+  out.push('telewizor ' + TV.state(), TV.native ? 'przez aplikację' : IN_APK ? 'aplikacja bez połączenia' : '');
   return out.filter(Boolean).join(', ');
 }
 function tvHelp(search) {

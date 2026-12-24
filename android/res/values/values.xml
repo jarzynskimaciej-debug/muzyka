@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="tlo">#ff000000</color>
-    <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://muzyka.fbcontrol.pl\"}}]</string>
+    <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\",\"delegate_permission/common.use_as_origin\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://muzyka.fbcontrol.pl\"}}]</string>
     <style name="Start" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/start</item>
         <item name="android:statusBarColor">@color/tlo</item>
         <item name="android:navigationBarColor">@color/tlo</item>
+    </style>
+    <style name="Wybor" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.6</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:colorAccent">#ffdcb766</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#ff282828</item>
     </style>
 </resources>

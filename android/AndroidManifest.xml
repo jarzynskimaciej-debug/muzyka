@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pl.fbcontrol.muzyka"
-    android:versionCode="1" android:versionName="1.0">
+    android:versionCode="2" android:versionName="2.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <queries>
         <package android:name="com.android.chrome" />
         <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
@@ -19,5 +28,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Okno wyboru telewizora; otwiera je strona odtwarzacza -->
+        <activity android:name=".WyborActivity" android:exported="true" android:theme="@style/Wybor" android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fbcmuzyka" android:host="tv" />
+            </intent-filter>
+        </activity>
+        <!-- maxSdkVersion to tylko miejsce na foregroundServiceType="mediaPlayback|connectedDevice" (18): biblioteka API 23 nie zna tego pola, podmienia je zbuduj.sh -->
+        <service android:name=".TvService" android:exported="false" android:maxSdkVersion="18" />
+        <service android:name="androidx.browser.customtabs.PostMessageService" android:exported="true" />
     </application>
 </manifest>

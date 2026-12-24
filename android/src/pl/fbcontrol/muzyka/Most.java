@@ -1,0 +1,118 @@
+package pl.fbcontrol.muzyka;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.support.customtabs.ICustomTabsCallback;
+import android.support.customtabs.ICustomTabsService;
+import android.util.Log;
+
+import org.json.JSONObject;
+
+import java.util.LinkedList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Rozmowa ze stroną odtwarzacza otwartą w Chrome (kanał postMessage z Trusted Web Activity).
+ * Chrome sprawdza w .well-known/assetlinks.json („use_as_origin”), że strona i aplikacja należą do siebie.
+ */
+final class Most {
+    private static final Uri STRONA = Uri.parse("https://muzyka.fbcontrol.pl");
+    static final Handler glowny = new Handler(Looper.getMainLooper());
+    private static final ExecutorService wysylka = Executors.newSingleThreadExecutor();
+    private static final LinkedList<String> dziennik = new LinkedList<String>();
+    private static Context app;
+    private static ServiceConnection polaczenie;
+    private static volatile ICustomTabsService usluga;
+    private static volatile ICustomTabsCallback.Stub sesja;
+    private static volatile boolean kanal, poznany;
+    private static int proby;
+
+    static void log(String s) {
+        Log.i("Muzyka", s);
+        synchronized (dziennik) { dziennik.add(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date()) + " " + s); if (dziennik.size() > 40) dziennik.removeFirst(); }
+    }
+    static String ostatnieLogi(int n) {
+        StringBuilder b = new StringBuilder();
+        synchronized (dziennik) { for (int i = Math.max(0, dziennik.size() - n); i < dziennik.size(); i++) b.append(b.length() > 0 ? "\n" : "").append(dziennik.get(i)); }
+        return b.toString();
+    }
+
+    /** Połączenie z Chrome zostaje na cały czas życia aplikacji (kanał działa także po zamknięciu ekranu startowego). */
+    static void podlacz(Context c, ServiceConnection nowe) {
+        app = c.getApplicationContext();
+        ServiceConnection stare = polaczenie; polaczenie = nowe;
+        if (stare != null && stare != nowe) try { app.unbindService(stare); } catch (Exception e) { /* już rozłączone */ }
+    }
+    static ICustomTabsCallback.Stub sesja(ICustomTabsService s, ICustomTabsCallback.Stub dotychczasowa) {
+        usluga = s; kanal = poznany = false; proby = 0;
+        if (dotychczasowa != null) popros(3000);
+        return sesja = dotychczasowa != null ? dotychczasowa : new Sesja();
+    }
+    /** Czy strona nas słyszy. Po zabiciu aplikacji przez system — nie, wtedy trzeba otworzyć odtwarzacz od nowa. */
+    static boolean poznany() { return poznany; }
+    static void rozlaczono(ICustomTabsService s) { if (usluga == s) { usluga = null; kanal = poznany = false; } }
+
+    private static final class Sesja extends ICustomTabsCallback.Stub {
+        @Override public void onNavigationEvent(int e, Bundle b) {
+            if (sesja != this) return;
+            // wczytana (nowa strona = nowy kanał) albo pokazana, a jeszcze się nie odezwała
+            if (e == 2 || (e == 5 && !poznany)) { poznany = false; proby = 0; popros(0); }
+        }
+        @Override public void extraCallback(String n, Bundle b) { }
+        @Override public void onMessageChannelReady(Bundle b) {
+            if (sesja != this) return;
+            kanal = true;
+            wyslij(json("czesc"));
+        }
+        @Override public void onPostMessage(final String m, Bundle b) {
+            if (sesja != this || m == null) return;
+            glowny.post(new Runnable() { @Override public void run() { odbierz(m); } });
+        }
+        @Override public void onRelationshipValidationResult(int r, Uri o, boolean ok, Bundle b) { if (!ok) log("Chrome nie potwierdził strony"); }
+    }
+
+    private static final Runnable prosba = new Runnable() { @Override public void run() {
+        if (poznany || proby >= 5) return;
+        proby++;
+        wysylka.execute(new Runnable() { @Override public void run() {
+            ICustomTabsService u = usluga; ICustomTabsCallback.Stub s = sesja;
+            if (u == null || s == null) return;
+            try {
+                Bundle b = new Bundle(); b.putParcelable("target_origin", STRONA);
+                if (!u.requestPostMessageChannelWithExtras(s, STRONA, b)) log("Chrome odmówił kanału");
+            } catch (Exception e) { log("kanał: " + e); }
+        } });
+        popros(4000);                                                 // gdyby strona nie odebrała portu
+    } };
+    private static void popros(long za) { glowny.removeCallbacks(prosba); glowny.postDelayed(prosba, za); }
+
+    static JSONObject json(String t) { try { return new JSONObject().put("t", t); } catch (Exception e) { return new JSONObject(); } }
+    static void wyslij(JSONObject o) {
+        if (!kanal) return;
+        final String m = o.toString();
+        wysylka.execute(new Runnable() { @Override public void run() {
+            ICustomTabsService u = usluga; ICustomTabsCallback.Stub s = sesja;
+            if (u == null || s == null) return;
+            try { int w = u.postMessage(s, m, new Bundle()); if (w < 0) { kanal = false; log("strona nie słyszy (" + w + ")"); } } catch (Exception e) { log("wiadomość: " + e); }
+        } });
+    }
+    private static void odbierz(String m) {
+        JSONObject o;
+        try { o = new JSONObject(m); } catch (Exception e) { return; }
+        String t = o.optString("t");
+        TvService tv = TvService.ja;
+        if ("czesc".equals(t) || "stan".equals(t)) {
+            poznany = true; glowny.removeCallbacks(prosba);
+            wyslij(tv != null ? tv.stan() : json("stan"));
+        } else if ("wybierz".equals(t)) {
+            if (WyborActivity.ja == null) try { app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("fbcmuzyka://tv/" + o.optString("co", "wybierz"))).setClass(app, WyborActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+            catch (Exception e) { log("okno: " + e); wyslij(json("anulowano")); }
+        } else if (tv != null) tv.odStrony(o);
+    }
+}

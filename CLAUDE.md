@@ -1,6 +1,6 @@
 # Muzyka — prywatny odtwarzacz Macieja (muzyka.fbcontrol.pl)
 
-Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `tv.js`, `ekran.js` (telewizor), `sw.js`.
+Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `tv.js`, `most.js` (telewizor), `ekran.js` (duży ekran), `sw.js`.
 Adres: https://muzyka.fbcontrol.pl (CNAME w Cloudflare → jarzynskimaciej-debug.github.io). Repo jest publiczne,
 dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowany** — bez hasła nic z niego nie wynika.
 
@@ -62,19 +62,25 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 - Gdy telewizor nie gra: dash.cloudflare.com → muzyka-tv → Observability — widać każde pobranie przez telewizor (status 200/206 = serwis działa).
   Na telewizorze Macieja (Android TV) gra naprawdę od 24.12.2026, pauza pilotem działa. Napisu „Default Media Receiver” ani klawiszy pilota
   w odbiorniku Google nie da się zmienić bez płatnej rejestracji (5 USD) — Maciej odmówił stanowczo, NIE proponować. Zamiast tego jest własna aplikacja (niżej).
-- **Wygaszony telefon (od 1.4.0, 24.12.2026):** Chrome na Androidzie nie wznawia zerwanego połączenia (w jego kodzie: `setEnableReconnectionService(false)`,
-  `setResumeSavedSession(false)`), a uśpiony telefon je zrywa; telewizor gra dalej, ale telefon nie ma już przycisków. Dlatego, gdy gra telewizor, telefon z Androidem
-  odtwarza w kółko dźwięk nie do usłyszenia (`hum` w tv.js: 25 Hz, −45 dB; zupełnej ciszy Chrome nie liczy) — nie zasypia, a ekran blokady ma przyciski sterujące telewizorem.
-  Na pauzie trzyma tak 10 min. Gdy mimo to się zerwie: pasek „Brak połączenia z: … [Połącz]” (`lost`, `whereNow` w app.js, notatka `localStorage mzk.tv`).
-  Ponowne połączenie uruchamia odbiornik od nowa (`setRelaunchIfRunning(true)`), więc wczytujemy kolejkę w miejscu, w którym telewizor powinien być.
-  Na telefonie Macieja jeszcze nie potwierdzone. Gdyby nadal zrywało: Ustawienia telefonu → Aplikacje → Chrome → Bateria → Bez ograniczeń.
+- **Dwie drogi do telewizora.** W aplikacji Muzyka na Androidzie (APK 2.0) połączenie trzyma aplikacja, nie Chrome (niżej). W zwykłej przeglądarce — Google Cast z Chrome.
+  `tv.js` jest wspólny: `api` to albo Chrome, albo `most.js`, który udaje bibliotekę Cast nad portem do aplikacji (`TV.native`).
+- Chrome na Androidzie gubi telewizor po zgaszeniu ekranu i nie wznawia (w jego kodzie: `setEnableReconnectionService(false)`). Cichy dźwięk (`hum` w tv.js, 1.4.0) u Macieja
+  NIE pomógł (24.12.2026); został tylko jako pomoc poza aplikacją. Po zerwaniu: pasek „Brak połączenia z: … [Połącz]” (`lost`, `whereNow` w app.js, `localStorage mzk.tv`).
 - Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
 - W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
-## Aplikacja na Androida (Muzyka.apk)
-- Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle).
+## Aplikacja na Androida (Muzyka.apk, wersja 2.0 od 24.12.2026)
+- Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle; biblioteka API 23, nowsze funkcje przez refleksję,
+  `foregroundServiceType` wstawia skrypt). Przy zmianie Javy podbić `versionCode` w manifeście. Instaluje się na starą, nic nie ginie.
 - To „Trusted Web Activity”: otwiera stronę na pełnym ekranie w silniku Chrome (wspólna pamięć z Chrome — hasło i utwory zostają,
-  granie w tle i przyciski na ekranie blokady robi Chrome). Zmiany w odtwarzaczu NIE wymagają nowego APK.
+  granie na telefonie w tle i przyciski na ekranie blokady robi Chrome). Zmiany w odtwarzaczu NIE wymagają nowego APK.
+- **Stałe połączenie z telewizorem** („Chcę stałe!”): `TvService` (usługa pierwszoplanowa, blokada uśpienia) → `Sterownik` → `Rzut` — własny klient Google Cast (CASTV2, TLS 8009,
+  domyślny odbiornik CC1AD845, bez opłat i rejestracji). Po zerwaniu łączy się sam i dołącza do trwającej muzyki; przeżywa zgaszony ekran i zamknięcie aplikacji
+  (po otwarciu `wznow`). Przyciski na ekranie blokady (MediaSession), boczne przyciski telefonu = głośność telewizora.
+- Rozmowa ze stroną: kanał postMessage Chrome (`Most.java` ↔ skrypt w index.html → `window.__port` → most.js). Wymaga `use_as_origin` w assetlinks.json i klasy o nazwie
+  `androidx.browser.customtabs.PostMessageService`. Wybór telewizora: strona otwiera `intent://tv/wybierz` albo `/ostatni` → `WyborActivity` (szuka własnym mDNS `Szukaj` i systemowym NSD).
+- Gdy kanał się nie zestawi, odtwarzacz sam wraca do Google Cast z Chrome (opis urządzenia na dole pomocy: „przez aplikację” / „aplikacja bez połączenia”).
+- `Rzut`, `Sterownik`, `Szukaj` nie używają klas Androida, więc testy uruchamiają je na zwykłej Javie z udawanym telewizorem. Na prawdziwym telefonie jeszcze nie potwierdzone (24.12.2026).
 - `.well-known/assetlinks.json` — odcisk klucza podpisu; bez zgodności aplikacja pokazuje pasek adresu.
 - Klucza podpisu nie ma w repozytorium. Gdy zginie: nowy klucz, nowy odcisk w assetlinks.json, Maciej odinstalowuje starą i instaluje nową
   (nic nie traci, dane są w Chrome).
@@ -96,5 +102,5 @@ Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://
 
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
-- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
+- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`most.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
 - Teksty po polsku, prosto.

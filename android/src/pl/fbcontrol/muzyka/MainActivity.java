@@ -33,35 +33,37 @@ public class MainActivity extends Activity {
     private boolean otwarto;
     private String przegladarka;
 
-    private final ICustomTabsCallback.Stub sesja = new ICustomTabsCallback.Stub() {
-        @Override public void onNavigationEvent(int e, Bundle b) { }
-        @Override public void extraCallback(String n, Bundle b) { }
-        @Override public void onMessageChannelReady(Bundle b) { }
-        @Override public void onPostMessage(String m, Bundle b) { }
-        @Override public void onRelationshipValidationResult(int r, Uri o, boolean w, Bundle b) { }
-    };
+    private ICustomTabsCallback.Stub sesja;
 
-    private final ServiceConnection polaczenie = new ServiceConnection() {
+    /** Żyje dłużej niż ekran startowy, więc nie trzyma go po otwarciu odtwarzacza. */
+    private static final class Polaczenie implements ServiceConnection {
+        MainActivity ekran; private ICustomTabsService chrome; private ICustomTabsCallback.Stub sesja;
         @Override public void onServiceConnected(ComponentName n, IBinder b) {
             boolean ok = false;
             try {
-                ICustomTabsService s = ICustomTabsService.Stub.asInterface(b);
-                s.warmup(0);
-                ok = s.newSession(sesja);
+                chrome = ICustomTabsService.Stub.asInterface(b);
+                chrome.warmup(0);
+                sesja = Most.sesja(chrome, sesja);       // po restarcie Chrome — ta sama sesja
+                ok = chrome.newSession(sesja);
             } catch (Exception e) { /* niżej otwarcie zwykłe */ }
-            otworz(ok);
+            MainActivity m = ekran; ekran = null;
+            if (m != null) { m.sesja = sesja; m.otworz(ok); }
         }
-        @Override public void onServiceDisconnected(ComponentName n) { }
-    };
+        @Override public void onServiceDisconnected(ComponentName n) { Most.rozlaczono(chrome); }
+    }
 
     @Override protected void onCreate(Bundle stan) {
         super.onCreate(stan);
         if (stan != null && stan.getBoolean("otwarto")) { finish(); return; }
+        TvService.wznow(this);
         przegladarka = znajdzPrzegladarke();
         if (przegladarka == null) { otworzZwykle(); return; }
         try {
             Intent i = new Intent(USLUGA).setPackage(przegladarka);
-            polaczono = bindService(i, polaczenie, Context.BIND_AUTO_CREATE | Context.BIND_WAIVE_PRIORITY);
+            // przez kontekst aplikacji: rozmowa ze stroną (Most) trwa także po zamknięciu ekranu startowego
+            Polaczenie polaczenie = new Polaczenie(); polaczenie.ekran = this;
+            polaczono = getApplicationContext().bindService(i, polaczenie, Context.BIND_AUTO_CREATE | Context.BIND_WAIVE_PRIORITY);
+            if (polaczono) Most.podlacz(this, polaczenie);
         } catch (Exception e) { polaczono = false; }
         if (!polaczono) { otworz(false); return; }
         // Gdyby przeglądarka nie odpowiedziała, nie zostajemy na ekranie startowym.
@@ -84,6 +86,7 @@ public class MainActivity extends Activity {
         i.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.BLACK);
         i.putExtra("androidx.browser.customtabs.extra.NAVIGATION_BAR_COLOR", Color.BLACK);
         i.putExtra("androidx.browser.customtabs.extra.COLOR_SCHEME", 2);
+        i.putExtra("android.support.customtabs.extra.KEEP_ALIVE", new Intent().setClassName(this, "androidx.browser.customtabs.PostMessageService"));
         if (pelnyEkran) i.putExtra("android.support.customtabs.extra.LAUNCH_AS_TRUSTED_WEB_ACTIVITY", true);
         try {
             startActivity(i);
@@ -113,7 +116,6 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         glowny.removeCallbacksAndMessages(null);
-        if (polaczono) { try { unbindService(polaczenie); } catch (Exception e) { /* już rozłączone */ } }
         super.onDestroy();
     }
 }
