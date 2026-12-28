@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.6.2';
-import { createTV, castable } from './tv.js?v=1.6.2';
-import { createLyrics } from './teksty.js?v=1.6.2';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.2';
+import * as K from './crypto.js?v=1.6.3';
+import { createTV, castable } from './tv.js?v=1.6.3';
+import { createLyrics } from './teksty.js?v=1.6.3';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.3';
 
-const VERSION = '1.6.2';
+const VERSION = '1.6.3';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -1686,6 +1686,8 @@ function viewSettings() {
       h('div', { class: 'row-btns' },
         h('button', { class: 'pill ghost sm', onclick: () => { queueDownloads(); toast('Sprawdzam, czy wszystko jest pobrane…'); } }, 'Pobierz brakujące'),
         h('button', { class: 'pill ghost sm', onclick: clearDownloads }, 'Usuń pobrane z tego urządzenia'))),
+    appWin() ? section('Pasek zadań',
+      toggleRow('Przesuwaj tytuł piosenki', 'Napis na pasku idzie w lewo, gdy muzyka gra.', S.settings.titleMove !== false, (v) => { S.settings.titleMove = v; saveSettings(); renderTitle(isPlaying()); })) : null,
     section('Kolor akcentu',
       h('div', { class: 'swatches' }, ACCENTS.map(([key, name, hex]) => h('button', { class: 'swatch' + (S.settings.accent === key ? ' on' : ''), style: { '--c': hex }, 'aria-label': name, title: name, onclick: () => { S.settings.accent = key; saveSettings(); applyAccent(); renderMain(true); } }, h('span', {}), name)))),
     section('Synchronizacja między urządzeniami',
@@ -1783,12 +1785,37 @@ function renderBar() {
 // Zainstalowana aplikacja: Chrome pokazuje tytuł strony tylko wtedy, gdy zaczyna się od nazwy aplikacji, inaczej samo „Muzyka”
 // (sprawdzone w Chrome 158). Okno z adresem ?okno (skrót chrome --app=…) pokazuje sam tytuł.
 const BARE = new URLSearchParams(location.search).has('okno');
+const PC = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+const appWin = () => PC && matchMedia('(display-mode: standalone)').matches;   // osobne okno na komputerze, nie karta
 let titleT = 0;
 function renderTitle(playing) {
   clearTimeout(titleT);
-  const m = playing && S.tracks.get(curId);
-  if (m) document.title = !BARE && matchMedia('(display-mode: standalone)').matches ? 'Muzyka – ' + m.title : m.title;
-  else titleT = setTimeout(() => { document.title = 'Muzyka'; }, 1500);   // krótka przerwa między utworami nie miga nazwą
+  const m = playing && S.tracks.get(curId), win = appWin();
+  if (m) runTitle(win && !BARE ? 'Muzyka – ' : '', m.title, win && S.settings.titleMove !== false);
+  else titleT = setTimeout(() => { runTitle('', 'Muzyka', false); }, 1500);   // krótka przerwa między utworami nie miga nazwą
+}
+// Napis idący w lewo. Zegar w osobnym wątku, bo w zminimalizowanym oknie Chrome spowalnia zwykłe zegary strony (nawet do raz na minutę).
+const TICK = 350, HOLD = 8;   // co ile milisekund o literę; ile kroków postoju, gdy tytuł jest na początku
+let mq = null;
+function runTitle(pre, title, move) {
+  const key = pre + '|' + title + '|' + move;
+  if (mq && mq.key === key) return;
+  if (mq && mq.w) mq.w.terminate();
+  mq = { key, w: null };
+  document.title = pre + title;
+  if (!move) return;
+  const c = [...title + ' • '];
+  let i = 0, wait = HOLD;
+  try {
+    const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), ' + TICK + ')'], { type: 'text/javascript' }));
+    mq.w = new Worker(url); URL.revokeObjectURL(url);
+  } catch { return; }
+  mq.w.onmessage = () => {
+    if (wait > 0) { wait--; return; }
+    do { i = (i + 1) % c.length; } while (c[i] === ' ');   // spacji z przodu przeglądarka i tak nie pokaże
+    document.title = pre + c.slice(i).join('') + c.slice(0, i).join('');
+    if (!i) wait = HOLD;
+  };
 }
 function renderPlayState() {
   const playing = isPlaying();
