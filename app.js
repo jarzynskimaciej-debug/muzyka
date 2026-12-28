@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.6.1';
-import { createTV, castable } from './tv.js?v=1.6.1';
-import { createLyrics } from './teksty.js?v=1.6.1';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.1';
+import * as K from './crypto.js?v=1.6.2';
+import { createTV, castable } from './tv.js?v=1.6.2';
+import { createLyrics } from './teksty.js?v=1.6.2';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.2';
 
-const VERSION = '1.6.1';
+const VERSION = '1.6.2';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -1779,8 +1779,20 @@ function renderBar() {
   renderTV();
   onTime();
 }
+// Tytuł okna (pasek zadań w Windows) = utwór, który właśnie gra; przy pauzie z powrotem „Muzyka”.
+// Zainstalowana aplikacja: Chrome pokazuje tytuł strony tylko wtedy, gdy zaczyna się od nazwy aplikacji, inaczej samo „Muzyka”
+// (sprawdzone w Chrome 158). Okno z adresem ?okno (skrót chrome --app=…) pokazuje sam tytuł.
+const BARE = new URLSearchParams(location.search).has('okno');
+let titleT = 0;
+function renderTitle(playing) {
+  clearTimeout(titleT);
+  const m = playing && S.tracks.get(curId);
+  if (m) document.title = !BARE && matchMedia('(display-mode: standalone)').matches ? 'Muzyka – ' + m.title : m.title;
+  else titleT = setTimeout(() => { document.title = 'Muzyka'; }, 1500);   // krótka przerwa między utworami nie miga nazwą
+}
 function renderPlayState() {
   const playing = isPlaying();
+  renderTitle(playing);
   RZ.changed();
   if (EK) EK.render();
   for (const b of $$('.js-pp')) {

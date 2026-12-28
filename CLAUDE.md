@@ -127,6 +127,12 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
   Telewizora nie ma na koncie Google Play jarzynskimaciej@gmail.com (24.12.2026), więc zdalna instalacja ze sklepu odpada.
 - Sprawdzone w przeglądarce udającej telewizor; na prawdziwym telewizorze jeszcze nie (24.12.2026).
 
+## Tytuł okna na pasku w laptopie (od 1.6.2, 28.12.2026)
+- Maciej chce na pasku tytuł granej piosenki zamiast nazwy aplikacji. `renderTitle` w app.js ustawia `document.title`; przy pauzie wraca „Muzyka”.
+- Zainstalowana aplikacja: Chrome (sprawdzone w 158) pokazuje tytuł strony tylko wtedy, gdy zaczyna się od nazwy z manifestu, inaczej samo „Muzyka”; meta `application-title` nie pomaga.
+  Dlatego tam jest „Muzyka – tytuł”. Sam tytuł daje okno otwarte skrótem `chrome.exe --app=https://muzyka.fbcontrol.pl/?okno` (te same dane i hasło, o ile ten sam profil Chrome).
+- Test okien na prawdziwym Chrome: Xvfb + openbox + xdotool, aplikacja instalowana zasadą `WebAppInstallForceList`.
+
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
 - Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`most.js`/`teksty.js`/`razem.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, razem.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
