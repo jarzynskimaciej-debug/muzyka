@@ -131,7 +131,7 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - Maciej chce na pasku tytuł granej piosenki zamiast nazwy aplikacji. `renderTitle` w app.js ustawia `document.title`; przy pauzie wraca „Muzyka”.
 - Zainstalowana aplikacja: Chrome (sprawdzone w 158) pokazuje tytuł strony tylko wtedy, gdy zaczyna się od nazwy z manifestu, inaczej samo „Muzyka”; meta `application-title` nie pomaga.
   Dlatego tam jest „Muzyka – tytuł”. Sam tytuł daje okno otwarte skrótem `chrome.exe --app=https://muzyka.fbcontrol.pl/?okno` (te same dane i hasło, o ile ten sam profil Chrome).
-- Od 1.6.3 napis idzie w lewo o literę co 350 ms (`runTitle`, „a może się przesuwać?”), na początku tytułu stoi ok. 3 s. Tylko w oknie aplikacji na komputerze, w karcie i w telefonie nie.
+- Od 1.6.3 napis idzie w lewo o literę co 210 ms (`runTitle`, „a może się przesuwać?”, „szybciej niż ma Spotify”), na początku tytułu stoi ok. 1 s; szybciej się nie da, Chrome odświeża tytuł okna co 200 ms i litery skaczą po dwie. Tylko w oknie aplikacji na komputerze, w karcie i w telefonie nie.
   Zegar jest w Workerze, bo zwykły zegar strony Chrome dławi w zminimalizowanym oknie. Wyłącznik: Ustawienia → Pasek zadań.
 - Test okien na prawdziwym Chrome: Xvfb + openbox + xdotool, aplikacja instalowana zasadą `WebAppInstallForceList`.
 

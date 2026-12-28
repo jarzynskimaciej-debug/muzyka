@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.6.3';
-import { createTV, castable } from './tv.js?v=1.6.3';
-import { createLyrics } from './teksty.js?v=1.6.3';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.3';
+import * as K from './crypto.js?v=1.6.4';
+import { createTV, castable } from './tv.js?v=1.6.4';
+import { createLyrics } from './teksty.js?v=1.6.4';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.4';
 
-const VERSION = '1.6.3';
+const VERSION = '1.6.4';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -1795,7 +1795,7 @@ function renderTitle(playing) {
   else titleT = setTimeout(() => { runTitle('', 'Muzyka', false); }, 1500);   // krótka przerwa między utworami nie miga nazwą
 }
 // Napis idący w lewo. Zegar w osobnym wątku, bo w zminimalizowanym oknie Chrome spowalnia zwykłe zegary strony (nawet do raz na minutę).
-const TICK = 350, HOLD = 8;   // co ile milisekund o literę; ile kroków postoju, gdy tytuł jest na początku
+const TICK = 210, HOLD = 5;   // co ile milisekund o literę (Chrome odświeża tytuł okna najwyżej co 200 ms, szybciej skacze po dwie); ile kroków postoju na początku
 let mq = null;
 function runTitle(pre, title, move) {
   const key = pre + '|' + title + '|' + move;
