@@ -47,7 +47,8 @@ Co mu się podobało: wesołe historyjki z puentą (karp w wannie), rymy płynne
 pisać w stylu „bardzo mało instrumentów: tylko X i Y; bez basu, bez perkusji, bez syntezatorów; to nie jest ballada” (24.12.2026). Każda następna ma być inna, nie to samo w kółko.
 Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://gemini.google.com/app/7fd0538db40e6f92, poziom myślenia „Podstawowy”.
 Spokojna muzyka instrumentalna ma swój istniejący wątek „Nocny Duet Instrumentalny”: https://gemini.google.com/app/0b67f08275ac388a (model Neon, Standardowa, Instrumentalna). Maciej lubi tam czystą gitarę elektryczną
-z krótkimi wstawkami saksofonu lub skrzypiec, bez perkusji, i „Zmieniaj melodie, stanowcza prośba!” — w każdym poleceniu inne instrumenty prowadzące, metrum i opis melodii (28.12.2026: 10 utworów). Tonację Gemini ignoruje, prawie wszystko robi w Des-dur.
+z krótkimi wstawkami saksofonu lub skrzypiec, bez perkusji, i „Zmieniaj melodie, stanowcza prośba!” — w każdym poleceniu inne instrumenty prowadzące, metrum i opis melodii (28.12.2026: 21 utworów). „Improwizuj trochę z linią melodyczną” (28.12.2026) — dopisywać, że melodia jest improwizowana, rozwija się i nie powtarza motywu.
+Tonację Gemini ignoruje, prawie wszystko robi w Des-dur. Gitarę potrafi pominąć, gdy obok jest harfa — sprawdzać po pobraniu. Przed wysłaniem sprawdzić, czy model to nadal Neon „Podstawowy” (28.12.2026 w trakcie przeskoczył na Helium).
 Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie ze skryptu Chrome blokuje po pierwszym pliku); otwierają się przy tym puste karty `blob:`, zamknąć je.
 
 ## Link do jednego utworu (od 1.2.0, 24.12.2026)
