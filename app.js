@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.6.4';
-import { createTV, castable } from './tv.js?v=1.6.4';
-import { createLyrics } from './teksty.js?v=1.6.4';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.4';
+import * as K from './crypto.js?v=1.6.5';
+import { createTV, castable } from './tv.js?v=1.6.5';
+import { createLyrics } from './teksty.js?v=1.6.5';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.5';
 
-const VERSION = '1.6.4';
+const VERSION = '1.6.5';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -14,6 +14,8 @@ let EK = null;   // ekran telewizora (ekran.js)
 const IS_ANDROID = /Android/.test(navigator.userAgent);
 // Aplikacja Muzyka na Androidzie: sama trzyma telewizor (most.js). Wybór telewizora to jej okno.
 const IN_APK = (() => { try { if (/^android-app:\/\/pl\.fbcontrol\.muzyka/.test(document.referrer)) sessionStorage.setItem('mzk.apk', '1'); return sessionStorage.getItem('mzk.apk') === '1'; } catch { return false; } })();
+// Program Muzyka na Windows (windows/Muzyka.cs): jego przyciski na podglądzie z paska zadań przysyłają prev, toggle, next.
+const PROG = (window.chrome && window.chrome.webview) || null;
 const openPicker = (what) => { location.href = 'intent://tv/' + what + '#Intent;scheme=fbcmuzyka;package=pl.fbcontrol.muzyka;end'; };
 const ACCENTS = [
   ['zloty', 'Złoty', '#dcb766'],
@@ -1706,6 +1708,7 @@ function viewSettings() {
       h('p', { class: 'muted' }, IS_IOS
         ? 'Na iPhonie: Safari → przycisk Udostępnij → „Do ekranu początkowego”. Wtedy odtwarzacz działa jak aplikacja i trzyma muzykę na stałe.'
         : 'Na Androidzie: menu ⋮ w Chrome → „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”.'),
+      PC && !PROG && /Windows/.test(navigator.userAgent) ? h('p', { class: 'muted' }, 'Na Windows jest też ', h('a', { href: 'Muzyka.exe', download: '' }, 'program Muzyka'), ' z przyciskami na podglądzie z paska zadań.') : null,
       !S.canVolume ? h('p', { class: 'muted' }, 'Głośność na iPhonie zmieniasz przyciskami telefonu.') : null),
     section('To urządzenie',
       h('button', { class: 'pill ghost sm danger', onclick: () => confirmLogout() }, ic('logout', 18), 'Wyloguj z tego urządzenia')),
@@ -1784,9 +1787,9 @@ function renderBar() {
 // Tytuł okna (pasek zadań w Windows) = utwór, który właśnie gra; przy pauzie z powrotem „Muzyka”.
 // Zainstalowana aplikacja: Chrome pokazuje tytuł strony tylko wtedy, gdy zaczyna się od nazwy aplikacji, inaczej samo „Muzyka”
 // (sprawdzone w Chrome 158). Okno z adresem ?okno (skrót chrome --app=…) pokazuje sam tytuł.
-const BARE = new URLSearchParams(location.search).has('okno');
+const BARE = !!PROG || new URLSearchParams(location.search).has('okno');
 const PC = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-const appWin = () => PC && matchMedia('(display-mode: standalone)').matches;   // osobne okno na komputerze, nie karta
+const appWin = () => PC && (!!PROG || matchMedia('(display-mode: standalone)').matches);   // osobne okno na komputerze, nie karta
 let titleT = 0;
 function renderTitle(playing) {
   clearTimeout(titleT);
@@ -1817,9 +1820,17 @@ function runTitle(pre, title, move) {
     if (!i) wait = HOLD;
   };
 }
+let progS = '';
+function tellProg(playing) {
+  if (!PROG) return;
+  const t = 'stan' + (playing ? ' gra' : '') + (S.queue.length ? ' jest' : '');
+  if (t !== progS) PROG.postMessage(progS = t);
+}
+if (PROG) PROG.addEventListener('message', (e) => { if (e.data === 'toggle') toggle(); else if (e.data === 'next') next(true); else if (e.data === 'prev') prev(); });
 function renderPlayState() {
   const playing = isPlaying();
   renderTitle(playing);
+  tellProg(playing);
   RZ.changed();
   if (EK) EK.render();
   for (const b of $$('.js-pp')) {
@@ -1925,6 +1936,9 @@ async function openTV() {
   if (RZ.on) return razemSheet();
   if (TV.on) return tvSheet();
   if (!navigator.onLine) return toast('Do grania na telewizorze potrzebny jest internet.');
+  if (PROG) return sheet('Graj na telewizorze', h('div', { class: 'prompt' },
+    h('p', {}, 'Na telewizor wysyła Muzyka w Chrome albo w telefonie. Ten program tego nie umie.'),
+    h('div', { class: 'row-btns end' }, h('button', { class: 'pill sm', onclick: () => { closeSheet(); audio.pause(); PROG.postMessage('chrome'); } }, 'Otwórz w Chrome'))));
   if (castable()) {
     for (const b of $$('.js-tv')) b.classList.add('loading');
     const t0 = Date.now(), ok = await TV.boot();

@@ -1,15 +1,15 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.6.4';
-import { createMost } from './most.js?v=1.6.4';
+import * as K from './crypto.js?v=1.6.5';
+import { createMost } from './most.js?v=1.6.5';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
 const MAX_ITEMS = 60, BEFORE = 10;       // ile utworów naraz trafia na telewizor
 const MAX_BYTES = 56000;                 // jedna wiadomość do telewizora może mieć najwyżej 64 kB
 
-export const castable = () => 'PresentationRequest' in window;   // Chrome i pokrewne (komputer, Android)
+export const castable = () => 'PresentationRequest' in window && !(window.chrome && window.chrome.webview);   // Chrome i pokrewne (komputer, Android)
 
 // Z tekstem piosenki na ekranie: zamiast samego dźwięku telewizor dostaje film (data/t/<id>.v + ten sam dźwięk, składa go serwer).
 // app: { film(id) → wersja filmu albo 0, S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(), onError(),

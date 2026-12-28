@@ -1,8 +1,8 @@
 // Odtwarzacz działa bez internetu: ten plik trzyma kopię aplikacji.
 // Muzyki tu nie ma — utwory aplikacja zapisuje sama (zaszyfrowane pliki → pamięć urządzenia).
-const V = 'muzyka-1.6.4';
+const V = 'muzyka-1.6.5';
 const SHELL = [
-  './', 'index.html', 'app.js?v=1.6.4', 'crypto.js?v=1.6.4', 'tv.js?v=1.6.4', 'most.js?v=1.6.4', 'teksty.js?v=1.6.4', 'razem.js?v=1.6.4', 'ekran.js?v=1.6.4', 'ekran-kod.js?v=1.6.4', 'ekran.css?v=1.6.4', 'style.css?v=1.6.4', 'manifest.webmanifest',
+  './', 'index.html', 'app.js?v=1.6.5', 'crypto.js?v=1.6.5', 'tv.js?v=1.6.5', 'most.js?v=1.6.5', 'teksty.js?v=1.6.5', 'razem.js?v=1.6.5', 'ekran.js?v=1.6.5', 'ekran-kod.js?v=1.6.5', 'ekran.css?v=1.6.5', 'style.css?v=1.6.5', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/fbc.svg', 'icons/muzyka.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   'fonts/figtree-latin-400-normal.woff2', 'fonts/figtree-latin-ext-400-normal.woff2',
   'fonts/figtree-latin-500-normal.woff2', 'fonts/figtree-latin-ext-500-normal.woff2',
@@ -23,7 +23,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (url.pathname.includes('/data/') || url.pathname.endsWith('.apk')) return;
+  if (url.pathname.includes('/data/') || /\.(apk|exe)$/.test(url.pathname)) return;
   e.respondWith(networkFirst(req));
 });
 

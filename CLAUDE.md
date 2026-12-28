@@ -138,6 +138,15 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
   Zegar jest w Workerze, bo zwykły zegar strony Chrome dławi w zminimalizowanym oknie. Wyłącznik: Ustawienia → Pasek zadań.
 - Test okien na prawdziwym Chrome: Xvfb + openbox + xdotool, aplikacja instalowana zasadą `WebAppInstallForceList`.
 
+## Program na Windows (Muzyka.exe, wersja 1.0 z 28.12.2026)
+- Maciej chciał „stop/play, next i previous” na podglądzie, który wysuwa się nad paskiem zadań. Takie przyciski Windows przyjmuje tylko od programu, do którego należy okno, a Chrome stronom tego nie daje —
+  dlatego osobny program: `windows/Muzyka.cs` (jedno okno WebView2 + `ITaskbarList3.ThumbBarAddButtons`). Budowanie: `windows/zbuduj.sh` (mono, na Linuksie), wynik `Muzyka.exe` w głównym katalogu strony.
+- Pokazuje zwykłą stronę, więc zmiany w odtwarzaczu NIE wymagają nowego programu. Własna pamięć (`%LOCALAPPDATA%\FBControl Muzyka\Dane`): hasło wpisuje się w nim osobno i utwory pobierają się osobno. Kłopoty: `dziennik.txt` obok.
+- Strona poznaje program po `window.chrome.webview` (`PROG` w app.js): wysyła „stan [gra] [jest]” i „chrome”, dostaje „prev”, „toggle”, „next”. Na telewizor program nie wysyła — ikonka telewizora proponuje Muzykę w Chrome.
+- Na laptopie: `%LOCALAPPDATA%\Programs\Muzyka\Muzyka.exe`, skrót „Muzyka” na Pulpicie prowadzi do programu, a „Muzyka” w menu Start (Aplikacje Chrome) dalej do Chrome.
+- Program jest niepodpisany: pobrany z internetu może pokazać ostrzeżenie Windows. Test bez Windows: wine 9 + wine-mono (czyste środowisko, `env -i`) dochodzi do braku WebView2; samą stronę sprawdza się z udawanym `chrome.webview`.
+- Gemini (28.12.2026): drugie zlecenie bez odświeżenia strony potrafi wisieć na „Myślę…” i przepada — przed każdym utworem przeładować wątek, po wysłaniu ma być „Generowanie utworu”.
+
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
 - Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`most.js`/`teksty.js`/`razem.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, razem.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
