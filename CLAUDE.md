@@ -131,7 +131,7 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - Maciej chce na pasku tytuł granej piosenki zamiast nazwy aplikacji. `renderTitle` w app.js ustawia `document.title`; przy pauzie wraca „Muzyka”.
 - Zainstalowana aplikacja: Chrome (sprawdzone w 158) pokazuje tytuł strony tylko wtedy, gdy zaczyna się od nazwy z manifestu, inaczej samo „Muzyka”; meta `application-title` nie pomaga.
   Dlatego tam jest „Muzyka – tytuł”. Sam tytuł daje okno otwarte skrótem `chrome.exe --app=https://muzyka.fbcontrol.pl/?okno` (te same dane i hasło, o ile ten sam profil Chrome).
-- „bez »Muzyka«, niech znika, gdy leci” (28.12.2026): na jego laptopie skrót „Muzyka” w menu Start (folder „Aplikacje Chrome”) i na Pulpicie otwiera teraz `chrome_proxy.exe --profile-directory=Default --app=https://muzyka.fbcontrol.pl/?okno`.
+- „bez »Muzyka«, niech znika, gdy leci” (28.12.2026): na jego laptopie skrót „Muzyka” w menu Start (folder „Aplikacje Chrome”) otwiera teraz (ten z Pulpitu od 29.12.2026 otwiera program na Windows, niżej) `chrome_proxy.exe --profile-directory=Default --app=https://muzyka.fbcontrol.pl/?okno`.
   Zrobiony z oryginalnego skrótu przez `tools/skrot/skrot.py` (zmienia argumenty i identyfikator okna na `Chrome.muzyka.fbcontrol.pl_/`, żeby dało się go przypiąć do paska). Powrót: argument `--app-id=ocgjicfnmnadpjfcneomihohiflijbng`, identyfikator `Chrome._crx_ocgjicfnmnneomihohiflijbng`.
   Chrome przy aktualizacji aplikacji może skrót w menu Start odtworzyć po staremu. Stare przypięcie na pasku trzeba odpiąć.
 - Od 1.6.3 napis idzie w lewo o literę co 210 ms (`runTitle`, „a może się przesuwać?”, „szybciej niż ma Spotify”), na początku tytułu stoi ok. 1 s; szybciej się nie da, Chrome odświeża tytuł okna co 200 ms i litery skaczą po dwie. Tylko w oknie aplikacji na komputerze, w karcie i w telefonie nie.
@@ -143,7 +143,8 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
   dlatego osobny program: `windows/Muzyka.cs` (jedno okno WebView2 + `ITaskbarList3.ThumbBarAddButtons`). Budowanie: `windows/zbuduj.sh` (mono, na Linuksie), wynik `Muzyka.exe` w głównym katalogu strony.
 - Pokazuje zwykłą stronę, więc zmiany w odtwarzaczu NIE wymagają nowego programu. Własna pamięć (`%LOCALAPPDATA%\FBControl Muzyka\Dane`): hasło wpisuje się w nim osobno i utwory pobierają się osobno. Kłopoty: `dziennik.txt` obok.
 - Strona poznaje program po `window.chrome.webview` (`PROG` w app.js): wysyła „stan [gra] [jest]” i „chrome”, dostaje „prev”, „toggle”, „next”. Na telewizor program nie wysyła — ikonka telewizora proponuje Muzykę w Chrome.
-- Na laptopie: `%LOCALAPPDATA%\Programs\Muzyka\Muzyka.exe`, skrót „Muzyka” na Pulpicie prowadzi do programu, a „Muzyka” w menu Start (Aplikacje Chrome) dalej do Chrome.
+- Na laptopie: `%LOCALAPPDATA%\Programs\Muzyka\Muzyka.exe`, skróty „Muzyka” na Pulpicie i „Muzyka program” w menu Start prowadzą do programu, a „Muzyka” w menu Start (Aplikacje Chrome) dalej do Chrome.
+- Sprawdzone na jego laptopie 29.12.2026: okno, logowanie na ekranie, trzy przyciski na podglądzie (pasek ma jasny, więc znaczki są ciemne). Budować koniecznie z `-sdk:4.7.2-api` — bez tego kompiluje się na metodach z mono, których w Windows nie ma, i program nie rusza.
 - Program jest niepodpisany: pobrany z internetu może pokazać ostrzeżenie Windows. Test bez Windows: wine 9 + wine-mono (czyste środowisko, `env -i`) dochodzi do braku WebView2; samą stronę sprawdza się z udawanym `chrome.webview`.
 - Gemini (28.12.2026): drugie zlecenie bez odświeżenia strony potrafi wisieć na „Myślę…” i przepada — przed każdym utworem przeładować wątek, po wysłaniu ma być „Generowanie utworu”.
 

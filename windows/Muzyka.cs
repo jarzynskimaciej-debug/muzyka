@@ -86,6 +86,7 @@ class Okno : Form {
   Win.ITaskbarList3 pasek;
   bool sa, gra, jest;               // przyciski dodane / muzyka gra / jest co grać
   IntPtr iPrev, iPlay, iPause, iNext;
+  bool jasny;                       // jasny pasek zadań = ciemne znaczki
 
   public Okno() {
     Text = "Muzyka";
@@ -154,9 +155,12 @@ class Okno : Form {
   // ---------------------------------------------------------------- przyciski na podglądzie
   void Przyciski() {
     if (pasek == null) return;
-    if (iPrev == IntPtr.Zero) {
+    bool j = Jasny();
+    if (iPrev == IntPtr.Zero || j != jasny) {
+      jasny = j;
+      foreach (IntPtr i in new[] { iPrev, iPlay, iPause, iNext }) if (i != IntPtr.Zero) Win.DestroyIcon(i);
       int n = Win.GetSystemMetrics(49);   // SM_CXSMICON, zależnie od powiększenia ekranu
-      iPrev = Znak(n, 0); iPlay = Znak(n, 1); iPause = Znak(n, 2); iNext = Znak(n, 3);
+      using (var w = new SolidBrush(j ? Color.FromArgb(28, 28, 28) : Color.White)) { iPrev = Znak(n, 0, w); iPlay = Znak(n, 1, w); iPause = Znak(n, 2, w); iNext = Znak(n, 3, w); }
     }
     var b = new[] { Guzik(PREV, iPrev, "Poprzednia", jest), Guzik(PLAY, gra ? iPause : iPlay, gra ? "Stop" : "Play", true), Guzik(NEXT, iNext, "Następna", jest) };
     int hr = sa ? pasek.ThumbBarUpdateButtons(Handle, 3, b) : pasek.ThumbBarAddButtons(Handle, 3, b);
@@ -165,12 +169,15 @@ class Okno : Form {
   static Win.THUMBBUTTON Guzik(uint id, IntPtr ikona, string opis, bool wlaczony) {
     return new Win.THUMBBUTTON { dwMask = 2 | 4 | 8, iId = id, hIcon = ikona, szTip = opis, dwFlags = wlaczony ? 0u : 1u };
   }
-  static IntPtr Znak(int n, int co) {
+  static bool Jasny() {
+    object v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0);
+    return v is int && (int)v == 1;
+  }
+  static IntPtr Znak(int n, int co, Brush w) {
     using (var bmp = new Bitmap(n, n, System.Drawing.Imaging.PixelFormat.Format32bppArgb)) {
       using (Graphics g = Graphics.FromImage(bmp)) {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(n / 16f, n / 16f);
-        Brush w = Brushes.White;
         if (co == 0) { g.FillRectangle(w, 2.5f, 3, 2, 10); g.FillPolygon(w, new[] { new PointF(13.5f, 3), new PointF(13.5f, 13), new PointF(5, 8) }); }
         if (co == 1) g.FillPolygon(w, new[] { new PointF(4, 2), new PointF(4, 14), new PointF(14, 8) });
         if (co == 2) { g.FillRectangle(w, 3.5f, 2.5f, 3, 11); g.FillRectangle(w, 9.5f, 2.5f, 3, 11); }
@@ -192,6 +199,7 @@ class Okno : Form {
       try { if (pasek == null) { pasek = (Win.ITaskbarList3)new Win.TaskbarList(); pasek.HrInit(); } sa = false; Przyciski(); }
       catch (Exception e) { pasek = null; Program.Dziennik("pasek: " + e.Message); }
     }
+    else if (m.Msg == 0x1A && sa) Przyciski();   // WM_SETTINGCHANGE: zmiana jasny / ciemny w ustawieniach Windows
     else if (m.Msg == Program.Pokaz) { if (WindowState == FormWindowState.Minimized) Win.ShowWindow(Handle, 9); Activate(); Win.SetForegroundWindow(Handle); return; }
     else if (m.Msg == 0x111 && ((m.WParam.ToInt64() >> 16) & 0xffff) == 0x1800) {   // WM_COMMAND, THBN_CLICKED
       int id = (int)(m.WParam.ToInt64() & 0xffff);
@@ -255,6 +263,7 @@ static class Win {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
   [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);
   [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
