@@ -1,7 +1,8 @@
 // Muzyka na Windows: okno z odtwarzaczem (muzyka.fbcontrol.pl w silniku WebView2, który jest w Windows 11)
 // i przyciski poprzedni / stop-play / następny na podglądzie, który wysuwa się po najechaniu myszką na pasku zadań.
 // Takie przyciski może dać tylko program, do którego należy okno — dlatego nie wystarczyło okno Chrome.
-// Rozmowa ze stroną: strona → {gra, jest} albo „chrome”; program → „prev”, „toggle”, „next” (na końcu app.js).
+// Rozmowa ze stroną: strona → „stan [gra] [jest]”, „chrome” i „tv {…}”; program → „prev”, „toggle”, „next” i „tv {…}” (PROG w app.js).
+// Telewizor: Telewizor.cs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -19,7 +20,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Muzyka")]
 [assembly: AssemblyProduct("Muzyka")]
 [assembly: AssemblyCompany("FB Control")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 
 static class Program {
   public const string Strona = "https://muzyka.fbcontrol.pl/";
@@ -69,9 +71,14 @@ static class Program {
     };
   }
 
+  // Dziennik leży obok zainstalowanego programu; gdy tam nie wolno pisać — w jego danych.
+  static readonly string KatalogDziennika = Obok();
+  static string Obok() {
+    try { string k = Path.GetDirectoryName(Application.ExecutablePath); if (Path.GetFileName(k) != "Muzyka") return Katalog; File.AppendAllText(Path.Combine(k, "dziennik.txt"), ""); return k; } catch { return Katalog; }
+  }
   public static void Dziennik(string t) {
-    try {
-      string f = Path.Combine(Katalog, "dziennik.txt");
+    lock (typeof(Program)) try {
+      string f = Path.Combine(KatalogDziennika, "dziennik.txt");
       if (File.Exists(f) && new FileInfo(f).Length > 200000) File.Delete(f);
       File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + t + "\r\n");
     } catch { }
@@ -84,6 +91,7 @@ class Okno : Form {
   readonly WebView2 web = new WebView2();
   readonly string plikOkna = Path.Combine(Program.Katalog, "okno.txt");
   Win.ITaskbarList3 pasek;
+  Telewizor tv;
   bool sa, gra, jest;               // przyciski dodane / muzyka gra / jest co grać
   IntPtr iPrev, iPlay, iPause, iNext;
   bool jasny;                       // jasny pasek zadań = ciemne znaczki
@@ -122,6 +130,8 @@ class Okno : Form {
       c.NavigationCompleted += (s, e) => { if (!e.IsSuccess) Program.Dziennik("strona: " + e.WebErrorStatus); };
       c.WebMessageReceived += (s, e) => { if (!Nasza(e.Source)) return; try { OdStrony(e.TryGetWebMessageAsString()); } catch (Exception x) { Program.Dziennik("wiadomość: " + x.Message); } };
       c.ProcessFailed += (s, e) => { Program.Dziennik("silnik stanął: " + e.ProcessFailedKind); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) c.Reload(); };
+      tv = new Telewizor(Path.Combine(Program.Katalog, "telewizor.json"), o => { string j = "tv " + Js.Pisz(o); try { BeginInvoke((Action)(() => DoStrony(j))); } catch { } }, Program.Dziennik);
+      tv.Start();
       c.Navigate(Program.Strona);
     }
     catch (WebView2RuntimeNotFoundException) {
@@ -146,7 +156,8 @@ class Okno : Form {
       try { Process.Start(new ProcessStartInfo("chrome.exe", "--app=" + Program.Strona + "?okno") { UseShellExecute = true }); } catch { Zewnatrz(Program.Strona); }
       return;
     }
-    if (t == null || !t.StartsWith("stan ")) return;
+    if (t != null && t.StartsWith("tv ")) { tv.OdStrony(t.Substring(3)); return; }
+    if (t == null || !t.StartsWith("stan")) return;
     gra = t.Contains("gra"); jest = t.Contains("jest");
     Przyciski();
   }

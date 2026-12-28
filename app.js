@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.6.5';
-import { createTV, castable } from './tv.js?v=1.6.5';
-import { createLyrics } from './teksty.js?v=1.6.5';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.5';
+import * as K from './crypto.js?v=1.6.6';
+import { createTV, castable } from './tv.js?v=1.6.6';
+import { createLyrics } from './teksty.js?v=1.6.6';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.6';
 
-const VERSION = '1.6.5';
+const VERSION = '1.6.6';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -16,7 +16,11 @@ const IS_ANDROID = /Android/.test(navigator.userAgent);
 const IN_APK = (() => { try { if (/^android-app:\/\/pl\.fbcontrol\.muzyka/.test(document.referrer)) sessionStorage.setItem('mzk.apk', '1'); return sessionStorage.getItem('mzk.apk') === '1'; } catch { return false; } })();
 // Program Muzyka na Windows (windows/Muzyka.cs): jego przyciski na podglądzie z paska zadań przysyłają prev, toggle, next.
 const PROG = (window.chrome && window.chrome.webview) || null;
-const openPicker = (what) => { location.href = 'intent://tv/' + what + '#Intent;scheme=fbcmuzyka;package=pl.fbcontrol.muzyka;end'; };
+const progTv = (o) => PROG.postMessage('tv ' + JSON.stringify(o));
+if (PROG) window.__port = { postMessage: (m) => PROG.postMessage('tv ' + m), onmessage: null };   // telewizor: ten sam port co w aplikacji na Androidzie (most.js)
+const openPicker = (what) => {
+  if (PROG) return progTv({ t: 'wybierz', co: what }); location.href = 'intent://tv/' + what + '#Intent;scheme=fbcmuzyka;package=pl.fbcontrol.muzyka;end';
+};
 const ACCENTS = [
   ['zloty', 'Złoty', '#dcb766'],
   ['zielony', 'Zielony', '#1ed760'],
@@ -213,7 +217,7 @@ const root = document.getElementById('app');
 
 // ---------------------------------------------------------------- gdzie gra: to urządzenie albo telewizor
 const CAST = createTV({
-  razem: (o) => RZ.receive(o), known: (v) => { RZ.start(v); renderRazem(); },
+  razem: (o) => RZ.receive(o), known: (v) => { if (!PROG) { RZ.start(v); renderRazem(); } },
   S, headOf, toast, hold: IS_ANDROID, phoneApp: IN_APK, openPicker,
   film: (id) => S.films[id] || 0, words: () => S.settings.tvWords !== false,   // tekst piosenki na telewizorze
   kvGet: (k) => DB.get('kv', k),
@@ -1826,7 +1830,24 @@ function tellProg(playing) {
   const t = 'stan' + (playing ? ' gra' : '') + (S.queue.length ? ' jest' : '');
   if (t !== progS) PROG.postMessage(progS = t);
 }
-if (PROG) PROG.addEventListener('message', (e) => { if (e.data === 'toggle') toggle(); else if (e.data === 'next') next(true); else if (e.data === 'prev') prev(); });
+if (PROG) PROG.addEventListener('message', ({ data }) => {
+  if (data === 'toggle') toggle(); else if (data === 'next') next(true); else if (data === 'prev') prev();
+  else if (typeof data === 'string' && data.startsWith('tv ')) {
+    const o = JSON.parse(data.slice(3));
+    if (o.t === 'info') toast(o.txt);
+    else if (o.t === 'lista') sheet('Wybierz telewizor', h('div', { class: 'acts' }, o.l.map((x) => act('tv', x.nazwa + (x.model && x.model !== x.nazwa ? ' (' + x.model + ')' : ''), () => linkTV(x.id)))));
+    else if (window.__port.onmessage) window.__port.onmessage({ data: data.slice(3) });
+  }
+});
+// Program na Windows: jedno kliknięcie znajduje telewizor, włącza go i przenosi na Muzykę.
+async function linkTV(id) {
+  for (const b of $$('.js-tv')) b.classList.add('loading');
+  try {
+    await TV.boot();
+    if (TV.on) { progTv({ t: 'wybierz', co: 'ostatni' }); await sleep(3000); }   // telewizor zniknął w trakcie: obudź go
+    else { if (id) progTv({ t: 'wybierz', id }); await TV.pick(true); }
+  } finally { for (const b of $$('.js-tv')) b.classList.remove('loading'); }
+}
 function renderPlayState() {
   const playing = isPlaying();
   renderTitle(playing);
@@ -1934,11 +1955,9 @@ function renderTV() {
 }
 async function openTV() {
   if (RZ.on) return razemSheet();
-  if (TV.on) return tvSheet();
+  if (TV.on && !(PROG && TV.linking)) return tvSheet();
   if (!navigator.onLine) return toast('Do grania na telewizorze potrzebny jest internet.');
-  if (PROG) return sheet('Graj na telewizorze', h('div', { class: 'prompt' },
-    h('p', {}, 'Na telewizor wysyła Muzyka w Chrome albo w telefonie. Ten program tego nie umie.'),
-    h('div', { class: 'row-btns end' }, h('button', { class: 'pill sm', onclick: () => { closeSheet(); audio.pause(); PROG.postMessage('chrome'); } }, 'Otwórz w Chrome'))));
+  if (PROG) return linkTV();
   if (castable()) {
     for (const b of $$('.js-tv')) b.classList.add('loading');
     const t0 = Date.now(), ok = await TV.boot();
@@ -1976,12 +1995,13 @@ function tvSheet() {
   sheet('Gra na: ' + TV.name, h('div', { class: 'acts' },
     TV.canVolume ? h('div', { class: 'tv-vol' }, volumeCtl('wide')) : null,
     act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
+    PROG ? act('tv', 'Zmień telewizor', () => { TV.stop(); progTv({ t: 'zapomnij' }); }) : null,
     S.films[curId] ? toggleRow('Teksty na telewizorze', 'Na ekranie widać słowa piosenki.', S.settings.tvWords !== false, (v) => {
       S.settings.tvWords = v; saveSettings();
       if (TV.on && TV.hasMedia()) TV.load({ at: lyTime(), autoplay: TV.playing });
     }) : null,
     IN_APK && !TV.native ? act('dl', 'Zainstaluj nowszą aplikację (stałe połączenie)', () => { location.href = 'Muzyka.apk'; }) : null,
-    h('p', { class: 'sheet-note' }, (TV.native ? 'Połączenie trzyma aplikacja, także przy zgaszonym ekranie. Przyciski są na ekranie blokady, a głośność telewizora zmieniasz też bocznymi przyciskami telefonu.' : IS_ANDROID ? 'Możesz zgasić ekran. Przyciski do telewizora są też na ekranie blokady.' : 'Telewizor gra sam. Możesz zamknąć odtwarzacz.') + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.')), info));
+    h('p', { class: 'sheet-note' }, (PROG ? 'Telewizor gra sam. Program trzyma połączenie i po przerwie łączy się od nowa.' : TV.native ? 'Połączenie trzyma aplikacja, także przy zgaszonym ekranie. Przyciski są na ekranie blokady, a głośność telewizora zmieniasz też bocznymi przyciskami telefonu.' : IS_ANDROID ? 'Możesz zgasić ekran. Przyciski do telewizora są też na ekranie blokady.' : 'Telewizor gra sam. Możesz zamknąć odtwarzacz.') + (TV.canVolume ? '' : ' Głośność zmieniasz pilotem.')), info));
   renderVolume();
 }
 // Krótki opis urządzenia na dole pomocy — wystarczy zrzut ekranu, żeby było wiadomo, co nie gra.

@@ -15,8 +15,8 @@ P
 cp Muzyka.manifest $B/; cp Muzyka.rc $B/; (cd $B && x86_64-w64-mingw32-windres --preprocessor=gcc --preprocessor-arg=-E --preprocessor-arg=-xc-header --preprocessor-arg=-DRC_INVOKED -c 65001 -O res -i Muzyka.rc -o m.res)
 # -sdk: definicje bibliotek dokładnie jak w Windows; bez tego mono podsuwa metody, których w .NET Framework nie ma (28.12.2026: String.Split)
 mcs -sdk:4.7.2-api -nologo -optimize+ -target:winexe -platform:x64 -win32res:$B/m.res -out:../Muzyka.exe \
-  -r:System.Windows.Forms -r:System.Drawing -r:$B/Microsoft.Web.WebView2.Core.dll -r:$B/Microsoft.Web.WebView2.WinForms.dll \
+  -r:System.Windows.Forms -r:System.Drawing -r:System.Web.Extensions -r:$B/Microsoft.Web.WebView2.Core.dll -r:$B/Microsoft.Web.WebView2.WinForms.dll \
   -resource:$B/Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.Core.dll \
   -resource:$B/Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll \
-  -resource:$B/WebView2Loader.dll,WebView2Loader.dll Muzyka.cs
+  -resource:$B/WebView2Loader.dll,WebView2Loader.dll Muzyka.cs Telewizor.cs
 ls -l ../Muzyka.exe
