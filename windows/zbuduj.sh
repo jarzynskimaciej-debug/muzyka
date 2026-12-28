@@ -13,7 +13,8 @@ im=Image.open('../icons/icon-512.png').convert('RGBA')
 im.save(sys.argv[1]+'/m.ico',sizes=[(n,n) for n in (16,20,24,32,40,48,64,128,256)])
 P
 cp Muzyka.manifest $B/; cp Muzyka.rc $B/; (cd $B && x86_64-w64-mingw32-windres --preprocessor=gcc --preprocessor-arg=-E --preprocessor-arg=-xc-header --preprocessor-arg=-DRC_INVOKED -c 65001 -O res -i Muzyka.rc -o m.res)
-mcs -nologo -optimize+ -target:winexe -platform:x64 -win32res:$B/m.res -out:../Muzyka.exe \
+# -sdk: definicje bibliotek dokładnie jak w Windows; bez tego mono podsuwa metody, których w .NET Framework nie ma (28.12.2026: String.Split)
+mcs -sdk:4.7.2-api -nologo -optimize+ -target:winexe -platform:x64 -win32res:$B/m.res -out:../Muzyka.exe \
   -r:System.Windows.Forms -r:System.Drawing -r:$B/Microsoft.Web.WebView2.Core.dll -r:$B/Microsoft.Web.WebView2.WinForms.dll \
   -resource:$B/Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.Core.dll \
   -resource:$B/Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll \
