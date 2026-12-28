@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.6.0';
-import { createTV, castable } from './tv.js?v=1.6.0';
-import { createLyrics } from './teksty.js?v=1.6.0';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.0';
+import * as K from './crypto.js?v=1.6.1';
+import { createTV, castable } from './tv.js?v=1.6.1';
+import { createLyrics } from './teksty.js?v=1.6.1';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.1';
 
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -961,7 +961,7 @@ const normName = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(
 async function applyQueue(idx) {
   if (!idx.queue.length) return;
   const done = new Set((await DB.get('kv', 'qdone')) || []);
-  const before = done.size;
+  const before = done.size, added = new Map();
   for (const q of idx.queue) {
     if (done.has(q.id)) continue;
     try {
@@ -975,13 +975,15 @@ async function applyQueue(idx) {
         if (!pl.tracks.includes(op.track)) {
           pl.tracks.push(op.track);
           await savePl(pl, { quiet: true });
-          toast('Dodano „' + S.tracks.get(op.track).title + '” do playlisty „' + pl.name + '”');
+          added.set(pl.name, [...(added.get(pl.name) || []), S.tracks.get(op.track).title]);
         }
       }
       done.add(q.id);
     } catch (e) { console.warn('queue', q.id, e); }
   }
   if (done.size !== before) await DB.put('kv', [...done], 'qdone');
+  // jeden komunikat na playlistę, żeby kilkanaście naraz nie zasłaniało ekranu
+  for (const [name, t] of added) toast(t.length === 1 ? 'Dodano „' + t[0] + '” do playlisty „' + name + '”' : 'Dodano do playlisty „' + name + '” utwory: ' + t.length);
 }
 
 async function syncPlaylists(idx) {

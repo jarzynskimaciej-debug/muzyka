@@ -35,7 +35,7 @@ Do playlisty: `node tools/dodaj.mjs <plik> --playlist "Rock and Roll"` albo dla 
 `node tools/do-playlisty.mjs "Rock and Roll" <id>`. To zaszyfrowane zlecenie (`data/q/<id>.q`, lista `queue` w index.json) —
 każde urządzenie wykonuje je raz przy odświeżeniu: dopisuje do playlisty o tej nazwie (Rock & Roll = Rock and Roll), a brakującą zakłada.
 Gdy Maciej nie poda playlisty — dobrać samemu po gatunku (23.12.2026): Electro-Swing → „Electro Swing”, funk/electro-funk → „Funk 70'”,
-rock → „Rock and Roll”, soul → „Soul”, house/klubowe → „Afro House”, pop/pop-dance → „Pop”, kolędy i świąteczne → „Święta”; brak pasującej → założyć nową. Utwór bez tytułu i okładki: przycisk pobierania Gemini zapisuje plik pod tytułem utworu.
+spokojne instrumentalne (gitara elektryczna, saksofon, skrzypce, ambient, do kolacji i kąpieli) → „Chill” (28.12.2026), rock → „Rock and Roll”, soul → „Soul”, house/klubowe → „Afro House”, pop/pop-dance → „Pop”, kolędy i świąteczne → „Święta”; brak pasującej → założyć nową. Utwór bez tytułu i okładki: przycisk pobierania Gemini zapisuje plik pod tytułem utworu.
 Nigdy nie commitować niezaszyfrowanych plików audio/okładek (tylko `data/t/*` z narzędzia).
 
 ## Tworzenie nowej piosenki w Gemini (gdy Maciej prosi „rób”)
@@ -46,6 +46,9 @@ Napisy w pliku (ścieżka `s:0`) pokazują, co naprawdę zaśpiewano — porówn
 Co mu się podobało: wesołe historyjki z puentą (karp w wannie), rymy płynne, linijki po 8 sylab, tempo ok. 92–100. Czego nie chce: „za dużo basu, za dużo instrumentów” —
 pisać w stylu „bardzo mało instrumentów: tylko X i Y; bez basu, bez perkusji, bez syntezatorów; to nie jest ballada” (24.12.2026). Każda następna ma być inna, nie to samo w kółko.
 Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://gemini.google.com/app/7fd0538db40e6f92, poziom myślenia „Podstawowy”.
+Spokojna muzyka instrumentalna ma swój istniejący wątek „Nocny Duet Instrumentalny”: https://gemini.google.com/app/0b67f08275ac388a (model Neon, Standardowa, Instrumentalna). Maciej lubi tam czystą gitarę elektryczną
+z krótkimi wstawkami saksofonu lub skrzypiec, bez perkusji, i „Zmieniaj melodie, stanowcza prośba!” — w każdym poleceniu inne instrumenty prowadzące, metrum i opis melodii (28.12.2026: 10 utworów). Tonację Gemini ignoruje, prawie wszystko robi w Des-dur.
+Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie ze skryptu Chrome blokuje po pierwszym pliku); otwierają się przy tym puste karty `blob:`, zamknąć je.
 
 ## Link do jednego utworu (od 1.2.0, 24.12.2026)
 - „Wyślij link” w menu utworu i ikonka w pełnym ekranie → `https://muzyka.fbcontrol.pl/u/#<16 znaków>`. Odbiorca słucha bez hasła, widzi tylko ten utwór.
