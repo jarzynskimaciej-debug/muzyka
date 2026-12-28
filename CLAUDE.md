@@ -131,6 +131,9 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - Maciej chce na pasku tytuł granej piosenki zamiast nazwy aplikacji. `renderTitle` w app.js ustawia `document.title`; przy pauzie wraca „Muzyka”.
 - Zainstalowana aplikacja: Chrome (sprawdzone w 158) pokazuje tytuł strony tylko wtedy, gdy zaczyna się od nazwy z manifestu, inaczej samo „Muzyka”; meta `application-title` nie pomaga.
   Dlatego tam jest „Muzyka – tytuł”. Sam tytuł daje okno otwarte skrótem `chrome.exe --app=https://muzyka.fbcontrol.pl/?okno` (te same dane i hasło, o ile ten sam profil Chrome).
+- „bez »Muzyka«, niech znika, gdy leci” (28.12.2026): na jego laptopie skrót „Muzyka” w menu Start (folder „Aplikacje Chrome”) i na Pulpicie otwiera teraz `chrome_proxy.exe --profile-directory=Default --app=https://muzyka.fbcontrol.pl/?okno`.
+  Zrobiony z oryginalnego skrótu przez `tools/skrot/skrot.py` (zmienia argumenty i identyfikator okna na `Chrome.muzyka.fbcontrol.pl_/`, żeby dało się go przypiąć do paska). Powrót: argument `--app-id=ocgjicfnmnadpjfcneomihohiflijbng`, identyfikator `Chrome._crx_ocgjicfnmnneomihohiflijbng`.
+  Chrome przy aktualizacji aplikacji może skrót w menu Start odtworzyć po staremu. Stare przypięcie na pasku trzeba odpiąć.
 - Od 1.6.3 napis idzie w lewo o literę co 210 ms (`runTitle`, „a może się przesuwać?”, „szybciej niż ma Spotify”), na początku tytułu stoi ok. 1 s; szybciej się nie da, Chrome odświeża tytuł okna co 200 ms i litery skaczą po dwie. Tylko w oknie aplikacji na komputerze, w karcie i w telefonie nie.
   Zegar jest w Workerze, bo zwykły zegar strony Chrome dławi w zminimalizowanym oknie. Wyłącznik: Ustawienia → Pasek zadań.
 - Test okien na prawdziwym Chrome: Xvfb + openbox + xdotool, aplikacja instalowana zasadą `WebAppInstallForceList`.
