@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '2.4';
+  const WER = '2.5';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -301,7 +301,7 @@
     if (d.t === 'noc') return night(!!d.on);
     if (d.t === 'fale') { F.nie = !d.on; mem.put('bezFal', F.nie); F.id = null; return send(hello()); }
     if (d.t === 'diag') {
-      const w = (e) => send({ t: 'diag', siec: SIEC, wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, konce: Z.konce || 0, robi: Z.robi, urls: Z.urls.size, fale: { jest: !!F.dane, lib: !!window.Fale, ms: F.ms && +F.ms.toFixed(1), kl: F.kl, blad: F.blad, z: lib ? lib.t.filter((x) => x.f).length : 0 }, miejsce: e && [e.usage, e.quota] }, from);
+      const w = (e) => send({ t: 'diag', siec: SIEC, wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, konce: Z.konce || 0, robi: Z.robi, urls: Z.urls.size, fale: { jest: !!F.dane, lib: !!window.Fale, ms: F.ms && +F.ms.toFixed(1), kl: F.kl, fps: KL.fps, spoz: KL.spoz, skok: Math.round(CG.skok), lekko: !!(F.rys && F.rys.lekko), blad: F.blad, z: lib ? lib.t.filter((x) => x.f).length : 0 }, miejsce: e && [e.usage, e.quota] }, from);
       return navigator.storage && navigator.storage.estimate ? void navigator.storage.estimate().then(w, () => w()) : w();
     }
     if (d.t === 'odswiez') { mem.put('wroc', { t: pos(), gra: PL.state === 'PLAYING' || PL.state === 'BUFFERING', noc, at: Date.now() }); return location.reload(); }   // nowa wersja ekranu bez zamykania Muzyki
@@ -392,7 +392,7 @@
   const N = {
     from: h('p', { class: 'from cut' }), art: art('', 'main', 160), h1: h('h1'), al: h('p', { class: 'al cut' }), nx: h('p', { class: 'nx cut' }), ly: h('div'),
     c: h('span', { class: 'c' }), d: h('span', { class: 'd' }), fill: h('i'), knob: h('span', { class: 'k' }), thin: h('i'),
-    mix: btn('shuffle', 42), prev: btn('prev', 52), play: btn('play', 58, 'big'), next: btn('next', 52), rep: btn('repeat', 42), words: btn('mic', 42), moon: btn('moon', 42), night: h('div', { class: 'nocT' }, h('p'), h('p')), queue: btn('queue', 42), fale: h('canvas', { class: 'fale' }),
+    mix: btn('shuffle', 42), prev: btn('prev', 52), play: btn('play', 58, 'big'), next: btn('next', 52), rep: btn('repeat', 42), words: btn('mic', 42), moon: btn('moon', 42), night: h('div', { class: 'nocT' }, h('p'), h('p')), queue: btn('queue', 42), fale: h('div', { class: 'fale' }),
   };
   N.prog = h('div', { class: 'prog' }, N.c, h('div', { class: 'b' }, N.fill), N.knob, N.d);
   const now = h('div', { id: 'now', class: 'view' }, ...nowT.l, N.from, N.art, h('div', { class: 'txt' }, N.h1, N.al, N.nx), h('div', { class: 'ly' }, N.ly), N.night, N.fale,
@@ -599,24 +599,33 @@
   const zB64 = (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
   function faleDla(id) {
     F.id = id; F.dane = null; cls(now, 'zfala', false);
-    const x = byId.get(id); if (F.nie || !x || !x.f || !window.Fale) return;
-    const daj = (b) => { F.mem.set(id, b); if (F.mem.size > 6) F.mem.delete(F.mem.keys().next().value); if (F.id !== id) return; F.dane = b; F.st = ''; if (!F.rys) F.rys = window.Fale(N.fale, {}); F.rys.dane(b); cls(now, 'zfala', true); };
+    const x = byId.get(id); if (F.nie || !x || !x.f || !window.FalaTv) return;
+    const daj = (b) => { F.mem.set(id, b); if (F.mem.size > 6) F.mem.delete(F.mem.keys().next().value); if (F.id !== id) return; F.dane = b; F.st = ''; if (!F.rys) F.rys = window.FalaTv(N.fale); F.rys.dane(b); F.g = null; cls(now, 'zfala', true); };
     if (F.mem.has(id)) return daj(F.mem.get(id));
     const r = new XMLHttpRequest(); r.open('GET', (window.__STRONA || 'https://muzyka.fbcontrol.pl/') + 'data/t/' + id + '.f?v=' + x.fv); r.responseType = 'arraybuffer'; r.timeout = 20000;
     r.onload = () => { try { const u = new Uint8Array(r.response), b = aes(zB64(x.f), u.subarray(69, 81), u.subarray(81, u.length - 16)); if (b[0] !== 70 || b[1] !== 65) throw new Error('klucz'); daj(b); } catch (e) { F.blad = String(e); } };
     r.onerror = r.ontimeout = () => { F.blad = 'sieć'; setTimeout(() => { if (F.id === id && !F.dane) F.id = null; }, 15000); }; r.send();
   }
-  let faP = 0;
+  // Gładki zegar: czas odtwarzacza w tym telewizorze przeskakuje co kilkadziesiąt–kilkaset ms, a linia ma płynąć. Prawdziwy czas jest największym z ostatnich odczytów.
+  const CG = { o: 0, w: [], id: '', skok: 0, last: -1, at: 0 };
+  function gladko(ts) {
+    const c = pos(), d = c - ts / 1000, id = (cur() || {}).i;
+    if (c !== CG.last) { if (CG.at && c > CG.last && c - CG.last < 1) CG.skok = Math.max(CG.skok * .98, ts - CG.at); CG.last = c; CG.at = ts; }
+    if (id !== CG.id || Math.abs(d - CG.o) > .6) { CG.id = id; CG.w = [[ts, d]]; CG.o = d; return c; }
+    const w = CG.w; while (w.length && w[0][0] < ts - 1500) w.shift(); while (w.length && w[w.length - 1][1] <= d) w.pop(); w.push([ts, d]);
+    const cel = w[0][1]; CG.o += Math.abs(cel - CG.o) > .12 ? cel - CG.o : (cel - CG.o) * .06; return CG.o + ts / 1000;
+  }
+  // Licznik płynności: ile klatek na sekundę i ile z nich spóźnionych (podgląd w „diag”)
+  const KL = { p: 0, n: 0, zle: 0, od: 0, fps: 0, spoz: 0 };
   function rysujFale(ts) {
+    if (KL.p) { KL.n++; if (ts - KL.p > 26) KL.zle++; } KL.p = ts; if (ts - KL.od > 4000) { KL.fps = Math.round(KL.n * 1000 / (ts - KL.od)); KL.spoz = KL.zle; KL.n = KL.zle = 0; KL.od = ts; if (F.dane && F.rys && F.g && KL.fps && KL.fps < 38) F.wolno = (F.wolno || 0) + 1; else F.wolno = 0; if (F.wolno > 3 && !F.rys.lekko) { F.rys.lekko = true; F.st = ''; } }
     const c = cur(); if (view !== 'now' || !c) return;
     if (F.id !== c.i) faleDla(c.i);
     if (!F.dane) return;
     const gra = PL.state === 'PLAYING' && !want, st = noc ? 'noc' : now.classList.contains('slowa') ? 'slowa' : 'dzien';
-    if (ts - faP < (noc || F.rys.lekko ? 45 : 30)) return; faP = ts;
-    if (F.st !== st) { F.st = st; F.rys.noc = noc; F.rys.mel = noc ? '255,190,120' : '232,190,96'; F.rys.str = noc ? '255,214,170' : '160,212,240'; F.rys.rozmiar(noc ? 1400 : 1920, noc ? 230 : st === 'slowa' ? 220 : 330, 1); F.g = null; }
-    if (!gra && F.g === false) return; F.g = gra;
-    const a = performance.now(); F.rys.moc = gra ? 1 : .5; F.rys.rysuj(pos()); F.ms = F.ms * .95 + (performance.now() - a) * .05; F.kl++;
-    if (F.kl % 60 === 0 && F.ms > 13 && !F.rys.lekko) F.rys.lekko = true;
+    if (F.st !== st) { F.st = st; F.rys.noc = noc; F.rys.mel = noc ? '255,190,120' : '232,190,96'; F.rys.str = noc ? '255,214,170' : '160,212,240'; F.rys.rozmiar(noc ? 1400 : 1920, noc ? 230 : st === 'slowa' ? 220 : 330); F.g = null; }
+    const t = gladko(ts); if (!gra && F.g === false && Math.abs(t - F.t) < .02) return; F.g = gra; F.t = t;
+    const a = performance.now(); F.rys.klatka(gra ? t : pos(), gra); F.ms = F.ms * .95 + (performance.now() - a) * .05; F.kl++;
   }
 
   // ---------------------------------------------------------------- zegar
@@ -748,5 +757,5 @@
   render(true); if (cur()) changed(false);
   const wr = mem.get('wroc'); if (wr) { mem.put('wroc', null); if (cur() && Date.now() - wr.at < 60000) { const dalej = () => { load(wr.t, wr.gra); show('now'); if (wr.noc) night(true); }; Promise.race([zPamieci, new Promise((ok) => setTimeout(ok, 700))]).then(dalej); } }
   connect();
-  window.__fbc = { WER, PL, key, order, hello, get view() { return view; }, get zone() { return zone; }, get lib() { return lib; } };
+  window.__fbc = { WER, PL, F, key, order, hello, get view() { return view; }, get zone() { return zone; }, get lib() { return lib; } };
 })();
