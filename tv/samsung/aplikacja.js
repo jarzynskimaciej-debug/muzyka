@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.3';
+  const WER = '1.4';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -292,7 +292,7 @@
     if (d.t === 'puls') return send({ t: 'puls' }, from);
     if (d.t === 'noc') return night(!!d.on);
     if (d.t === 'diag') {
-      const w = (e) => send({ t: 'diag', wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, robi: Z.robi, urls: Z.urls.size, miejsce: e && [e.usage, e.quota] }, from);
+      const w = (e) => send({ t: 'diag', wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, konce: Z.konce || 0, robi: Z.robi, urls: Z.urls.size, miejsce: e && [e.usage, e.quota] }, from);
       return navigator.storage && navigator.storage.estimate ? void navigator.storage.estimate().then(w, () => w()) : w();
     }
     if (d.t === 'odswiez') { mem.put('wroc', { t: pos(), gra: PL.state === 'PLAYING' || PL.state === 'BUFFERING', noc, at: Date.now() }); return location.reload(); }   // nowa wersja ekranu bez zamykania Muzyki
@@ -566,6 +566,16 @@
     else B.p.style.transform = x;
   }
   setInterval(tick, 500);
+  // Strażnik: przy graniu z pamięci ten telewizor nie zgłasza końca utworu (staje ułamek sekundy przed końcem). Gdy czas stoi, idziemy dalej sami.
+  let stoi = 0, bylo = -1;
+  setInterval(() => {
+    if (PL.state !== 'PLAYING' || au.paused || want) { stoi = 0; bylo = -1; return; }
+    const t = au.currentTime, d = dur(); if (Math.abs(t - bylo) > .01) { bylo = t; stoi = 0; return; }
+    stoi++;
+    if (d && t > d - 1.2 && stoi >= 2) { stoi = 0; bylo = -1; Z.konce = (Z.konce || 0) + 1; step(1, true); }
+    else if (stoi === 12) { if (str) str.karm(); }
+    else if (stoi >= 24) { stoi = 0; bylo = -1; Z.blad = 'stanęło w ' + t.toFixed(1) + ' z ' + d.toFixed(1); broken(); }
+  }, 250);
   (function frame() { if (view === 'now' && W.l.length && PL.state === 'PLAYING') drawWords(pos()); requestAnimationFrame(frame); })();
   setInterval(() => { if (PL.state === 'PLAYING') send({ t: 'media', s: media(false) }); }, 10000);
   setInterval(() => { if (PL.state === 'PLAYING' && view !== 'now' && askAt < 0 && Date.now() - lastKey > (noc ? 15000 : 60000)) show('now'); }, 5000);   // jak w Spotify: po chwili wraca ekran utworu
