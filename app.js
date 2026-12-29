@@ -1,10 +1,11 @@
-import * as K from './crypto.js?v=1.9.1';
-import { createTV, castable } from './tv.js?v=1.9.1';
-import { createLyrics } from './teksty.js?v=1.9.1';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.1';
-import { createZdalnie } from './zdalnie.js?v=1.9.1';
+import * as K from './crypto.js?v=1.9.2';
+import { createTV, castable } from './tv.js?v=1.9.2';
+import { createLyrics } from './teksty.js?v=1.9.2';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.2';
+import { createZdalnie } from './zdalnie.js?v=1.9.2';
+import { APKI, DOMYSLNY, KOLEJNOSC, kroki, kodQR, wyslij } from './pobierz.js?v=1.9.2';
 
-const VERSION = '1.9.1';
+const VERSION = '1.9.2';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -77,6 +78,7 @@ const P = {
   mic: 'M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
   expand: 'M10 21v-2H6.41l4.5-4.5-1.41-1.41-4.5 4.5V14H3v7h7zm4.5-10.09l4.5-4.5V10h2V3h-7v2h3.59l-4.5 4.5 1.41 1.41z',
   people: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
+  getapp: 'M17 18H7V6h7V1H7c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2v-5h-2v2zm1-4 5-5-1.41-1.41L19 10.17V3h-2v7.17l-2.59-2.58L13 9l5 5z',
   laptop: 'M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z',
   phone: 'M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z',
 };
@@ -778,11 +780,39 @@ async function showGate(msg) {
 }
 
 // „Daj opcję, bym pobrał muzykę na nowego lapka” (29.12.2026): program sam się instaluje po otwarciu pobranego pliku
-const winSteps = () => h('ol', { class: 'win-steps' },
-  h('li', {}, 'Otwórz pobrany plik ', h('b', {}, 'Muzyka.exe'), ' (w przeglądarce: ikonka pobranych u góry).'),
-  h('li', {}, 'Gdy Windows ostrzeże o nieznanym programie, wybierz ', h('b', {}, 'Więcej informacji'), ' → ', h('b', {}, 'Uruchom mimo to'), '.'),
-  h('li', {}, 'Kliknij ', h('b', {}, 'Zainstaluj'), ' i wpisz swoje hasło. Piosenki pobiorą się same.'));
+const winSteps = () => kroki('windows');
 function winButton(cls, onDone) { return h('a', { class: cls, href: 'Muzyka.exe', download: 'Muzyka.exe', onclick: () => setTimeout(onDone, 300) }, ic('dl', 18), 'Zainstaluj na tym komputerze'); }
+
+// „Pobierz aplikację”: zawsze pod ręką, na każde urządzenie, z linkiem do wysłania (pobierz.js, strona /pobierz/)
+async function appSend(k) {
+  const w = await wyslij(k, copyText);
+  if (w === 'skopiowano') toast('Skopiowano link' + (k ? ' do wersji ' + APKI[k].na : '') + '. Wklej go w wiadomości.');
+  else if (w === 'nie') promptSheet('Link do pobrania', 'https://muzyka.fbcontrol.pl/pobierz/' + (k ? '#' + k : ''), 'Gotowe', () => {});
+}
+function appGet(k) {
+  const a = APKI[k], tu = k === DOMYSLNY;
+  sheet(k === 'iphone' ? a.start : 'Pobieram ' + a.plik, h('div', { class: 'app-kroki' },
+    tu ? null : h('p', { class: 'sheet-note' }, k === 'iphone' ? 'Zrób to na iPhonie:' : 'Plik zapisał się na tym urządzeniu. Wygodniej wyślij link i pobierz aplikację od razu na tamtym.'),
+    kroki(k),
+    h('div', { class: 'row-btns' }, tu ? null : h('button', { class: 'pill sm', onclick: () => appSend(k) }, ic('share', 18), 'Wyślij link'), h('button', { class: 'pill ghost sm', onclick: appSheet }, 'Wróć'))));
+}
+function appSheet() {
+  const mam = IN_APK || !!PROG, qr = h('div', { class: 'app-qr' });
+  sheet('Pobierz Muzykę', h('div', { class: 'apps' },
+    KOLEJNOSC().map((k) => {
+      const a = APKI[k], tu = k === DOMYSLNY, cls = 'pill sm' + (tu ? '' : ' ghost');
+      return h('section', { class: 'app-row' },
+        ic(k === 'windows' ? 'laptop' : 'phone', 26),
+        h('div', { class: 'app-t' }, h('b', {}, a.nazwa), h('small', {}, tu ? (k === 'windows' ? 'Ten komputer' : 'Ten telefon') + (mam ? ', już zainstalowana' : '') : a.dla)),
+        h('div', { class: 'app-b' },
+          a.plik ? h('a', { class: cls, href: a.plik, download: a.plik, onclick: () => setTimeout(() => appGet(k), 300) }, a.przycisk) : h('button', { class: cls, onclick: () => appGet(k) }, a.przycisk),
+          h('button', { class: 'pill ghost sm', onclick: () => appSend(k), 'aria-label': 'Wyślij link do wersji ' + a.na }, ic('share', 18), 'Wyślij link')));
+    }),
+    h('section', { class: 'app-all' }, qr, h('div', {}, h('b', {}, 'Jeden link na każde urządzenie'), h('p', {}, 'Zeskanuj kod drugim telefonem albo wyślij link. Strona sama pokaże właściwą wersję.'),
+      h('button', { class: 'pill ghost sm', onclick: () => appSend('') }, ic('share', 18), 'Wyślij link'))),
+    h('p', { class: 'sheet-note' }, 'Link daje samą aplikację. Muzyka otworzy się dopiero po wpisaniu hasła.')));
+  kodQR().then((svg) => qr.replaceChildren(svg)).catch(() => qr.remove());
+}
 
 function pwField(id, label, auto) {
   return h('label', { class: 'field' }, h('span', {}, label),
@@ -818,7 +848,8 @@ function showLogin(msg) {
     h('label', { class: 'check' }, remember, h('span', {}, 'Zapamiętaj na tym urządzeniu')),
     err, btn,
     h('p', { class: 'gate-note' }, 'Po zalogowaniu utwory pobierają się na to urządzenie i grają też bez internetu.'),
-    WIN ? h('div', { class: 'gate-win' }, winButton('pill ghost sm', () => { const b = $('.gate-win'); if (b) b.replaceChildren(h('p', {}, 'Pobieram program. Potem:'), winSteps()); })) : null);
+    WIN ? h('div', { class: 'gate-win' }, winButton('pill ghost sm', () => { const b = $('.gate-win'); if (b) b.replaceChildren(h('p', {}, 'Pobieram program. Potem:'), winSteps()); })) : null,
+    IS_BIG || IN_APK || PROG ? null : h('a', { class: 'gate-app', href: 'pobierz/' }, WIN ? 'Aplikacja na telefon' : 'Pobierz aplikację na telefon albo komputer'));
   root.replaceChildren(h('div', { class: 'gate' }, form));
   if (EK) EK.gate(form, async (saved) => {
     if (saved.pub !== S.keyinfo.pub) throw new Error('inna biblioteka');
@@ -1676,7 +1707,8 @@ function topbar() {
       !['search', 'library'].includes(S.route.name) ? h('button', { class: 'iconbtn round dark', 'aria-label': 'Wstecz', onclick: () => history.length > 1 ? history.back() : go('#/') }, ic('back', 20)) : null),
     h('div', { class: 'top-right' },
       h('span', { class: 'status', id: 'status' }),
-      WIN && !['settings'].includes(S.route.name) ? winButton('pill ghost sm top-win', () => sheet('Pobieram program Muzyka', [winSteps()])) : null,
+      h('button', { class: 'pill ghost sm top-win', onclick: appSheet }, ic('getapp', 18), 'Pobierz aplikację'),
+      h('button', { class: 'iconbtn round dark top-app', 'aria-label': 'Pobierz aplikację', title: 'Pobierz aplikację', onclick: appSheet }, ic('getapp', 20)),
       IN_APK ? h('button', { class: 'iconbtn round dark js-razem', 'aria-label': 'Słuchajcie razem', title: 'Słuchajcie razem', onclick: razemSheet }, ic('people', 20)) : null,
       h('a', { class: 'iconbtn round dark' + (S.route.name === 'settings' ? ' on' : ''), href: ROUTES.settings, 'aria-label': 'Ustawienia', title: 'Ustawienia' }, ic('gear', 20))));
 }
@@ -1932,10 +1964,8 @@ function viewSettings() {
         : h('p', { class: 'muted' }, 'Zmiana hasła działa po włączeniu synchronizacji.')),
     section('Aplikacja',
       S.installPrompt ? h('button', { class: 'pill sm', onclick: async () => { S.installPrompt.prompt(); S.installPrompt = null; } }, 'Zainstaluj jako aplikację') : null,
-      h('p', { class: 'muted' }, IS_IOS
-        ? 'Na iPhonie: Safari → przycisk Udostępnij → „Do ekranu początkowego”. Wtedy odtwarzacz działa jak aplikacja i trzyma muzykę na stałe.'
-        : WIN || PROG ? '' : 'Na Androidzie: menu ⋮ w Chrome → „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”.'),
-      WIN ? [h('p', {}, 'Program Muzyka na Windows: własna ikonka, tytuł piosenki na pasku zadań, przyciski na podglądzie i włączanie telewizora.'), h('div', { class: 'row-btns' }, winButton('pill sm', () => sheet('Pobieram program Muzyka', [winSteps()])))] : null,
+      h('p', { class: 'muted' }, 'Na iPhone’a, Androida i Windows. Możesz ją pobrać na to urządzenie albo wysłać link na inne.'),
+      h('div', { class: 'row-btns' }, h('button', { class: 'pill sm', onclick: appSheet }, ic('getapp', 18), 'Pobierz aplikację'), h('button', { class: 'pill ghost sm', onclick: () => appSend('') }, ic('share', 18), 'Wyślij link')),
       !S.canVolume ? h('p', { class: 'muted' }, 'Głośność na iPhonie zmieniasz przyciskami telefonu.') : null),
     section('To urządzenie',
       h('button', { class: 'pill ghost sm danger', onclick: () => confirmLogout() }, ic('logout', 18), 'Wyloguj z tego urządzenia')),

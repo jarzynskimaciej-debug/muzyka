@@ -60,6 +60,10 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - 29.12.2026: nagrane 50, dodane 49 (34 „Romantyczne”, 15 „Swoboda”), „Waiting for Morning” odrzucony, bo Gemini dodał smyczki. Po ok. 50 utworach Gemini samo przełącza model na Helium; ręcznie da się wrócić na Neon. Oryginały: Dysk Google `_Muzyka/_Gemini_2026_Grudzien`.
 - Obróbka: `/home/claude/work/fale`: `kolejka.txt` → `rozdziel.py` (w tle) → `nowe.py` (`przytnij.py` ścisza instrument gościnny do 30%, kontrola smyczków, biblioteka, playlista, fale, commit). Gemini nie trzyma się proporcji (33–74% saksofonu), więc przycinanie jest konieczne.
 
+## Pobieranie aplikacji (pobierz.js + strona pobierz/, od 1.9.2, 29.12.2026)
+- „W playerze niech będzie opcja ściągnięcia go dla wersji iPhone, Windows czy Android w każdej chwili albo puszczenie linku do pobrania”. Przycisk „Pobierz aplikację” u góry (w telefonie ikonka obok ustawień), w Ustawieniach i na ekranie logowania → arkusz `appSheet`: iPhone / Android / Windows, przy każdym „Pobierz” i „Wyślij link”, na dole kod QR i jeden link dla wszystkich.
+- Strona do wysłania: https://muzyka.fbcontrol.pl/pobierz/ (sama rozpoznaje urządzenie; `#iphone`, `#android`, `#windows` = konkretna wersja; w Messengerze podpowiada otwarcie w Chrome). Instrukcje kroków są w jednym miejscu: `APKI` w pobierz.js. iPhone nie ma pliku: Safari → Do ekranu początkowego.
+
 ## Link do jednego utworu (od 1.2.0, 24.12.2026)
 - „Wyślij link” w menu utworu i ikonka w pełnym ekranie → `https://muzyka.fbcontrol.pl/u/#<16 znaków>`. Odbiorca słucha bez hasła, widzi tylko ten utwór.
 - Kod wynika z klucza dźwięku (`shareCode` w crypto.js), więc link jest stały i zna go tylko ktoś z hasłem. Strona odbiorcy: `u/index.html`, `u/u.js`.
@@ -210,5 +214,5 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
-- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`most.js`/`teksty.js`/`razem.js`/`zdalnie.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, razem.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
+- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`most.js`/`teksty.js`/`razem.js`/`zdalnie.js`/`pobierz.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, razem.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
 - Teksty po polsku, prosto.

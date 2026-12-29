@@ -599,6 +599,34 @@ canvas.fala { display: none; pointer-events: none; }
 .gate-win .win-steps { font-size: 14px; }
 .top-win { white-space: nowrap; }
 @media (max-width: 760px) { .top-win { display: none; } }
+@media (min-width: 761px) { .top-app { display: none; } }
+/* pobieranie aplikacji: arkusz w odtwarzaczu i strona /pobierz/ */
+.app-row { display: grid; grid-template-columns: 26px 1fr; gap: 4px 14px; padding: 12px 20px 14px; border-bottom: 1px solid var(--line); }
+.app-row > .ic { color: var(--sub); align-self: center; }
+.app-t b, .app-t small { display: block; }
+.app-t small { color: var(--sub); font-size: 13px; }
+.app-b { grid-column: 2; display: flex; flex-wrap: wrap; gap: 10px; padding-top: 6px; }
+.app-all { display: flex; gap: 16px; align-items: center; padding: 16px 20px 10px; }
+.app-all p { color: var(--sub); font-size: 13px; margin: 4px 0 10px; }
+.app-qr { flex: none; width: 124px; }
+svg.qr { display: block; width: 124px; height: 124px; background: #fff; border-radius: 8px; fill: #000; }
+.app-kroki .row-btns { padding: 0 20px 10px; }
+.app-kroki .sheet-note { padding-bottom: 10px; }
+.gate-app { color: var(--sub); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; padding: 6px; }
+.gate-app:hover { color: var(--text); }
+.pb > #pbs { display: grid; gap: 18px; }
+.pb .win-steps { font-size: 15px; }
+.pb-h { font-size: 16px; font-weight: 700; text-align: left; margin-top: 10px; }
+.pb-inne { text-align: left; border-radius: 10px; background: rgba(255, 255, 255, .06); padding: 0 16px; }
+.pb-inne summary { cursor: pointer; padding: 14px 0; display: flex; align-items: baseline; gap: 10px; list-style: none; }
+.pb-inne summary::-webkit-details-marker { display: none; }
+.pb-inne summary::after { content: '+'; margin-left: auto; color: var(--sub); font-size: 20px; line-height: 1; }
+.pb-inne[open] summary::after { content: '–'; }
+.pb-inne small { color: var(--sub); font-size: 13px; }
+.pb-inne .pill { margin: 8px 0 16px; }
+.pb-dol { display: grid; justify-items: center; gap: 10px; margin-top: 6px; }
+.pb-uwaga { text-align: left; border-radius: 10px; padding: 14px 16px; background: rgba(220, 183, 102, .14); display: grid; gap: 8px; justify-items: start; }
+.pb-uwaga p { color: var(--sub); font-size: 14px; margin: 0; }
 .sheet .win-steps { padding: 2px 20px 18px 38px; }
 
 /* pasek wczytywania (1.8.8) */
