@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.7';
+  const WER = '1.8';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -184,11 +184,16 @@
     let x = sas.find((y) => y && y.i && !Z.urls.has(nz(y)) && y !== c), wBazie = x && Z.have.has(nz(x));
     if (x && !wBazie && Z.pelno && Z.urls.size > 5) x = null;
     if (!x && Z.db && !Z.pelno) { x = (c && c.i && !Z.have.has(nz(c)) ? c : null) || PL.q.find((y) => y.i && !Z.have.has(nz(y))) || ((lib && lib.t.find((y) => y.k && !Z.have.has(y.i + '.' + y.k.slice(0, 12)))) || null); if (x && !x.u) x = mk(x.i); }
+    if (!x && Z.db && Z.pelno && !Z.koniecMiejsca && lib) {   // pełno: miejsce dla granej listy oddaje najstarszy utwór spoza niej
+      const y = PL.q.find((q) => q.i && !Z.have.has(nz(q))), gra = new Set(PL.q.filter((q) => q.i).map(nz));
+      const stary = y && lib.t.map((t) => t.i + '.' + String(t.k).slice(0, 12)).filter((k) => Z.have.has(k) && !gra.has(k)).pop();
+      if (stary) { Z.robi = 'miejsce'; try { await zapis((s) => s.delete(stary)); Z.have.delete(stary); Z.pelno = false; Z.zwolnil = true; x = y; } catch (e) { Z.koniecMiejsca = true; } Z.robi = null; }
+    }
     if (!x) return;
     Z.robi = x.i;
     try {
       const b = wBazie ? await idb(Z.db.transaction('a').objectStore('a').get(nz(x))) : await pobierz(x.u);
-      if (!wBazie && Z.db && !Z.pelno) { try { await zapis((s) => s.put(new Blob([b], { type: 'audio/mp4' }), nz(x))); Z.have.add(nz(x)); } catch (e) { Z.blad = 'zapis: ' + (e && (e.name + ' ' + e.message)); if (/quota/i.test(Z.blad)) Z.pelno = true; else Z.db = null; } }
+      if (!wBazie && Z.db && !Z.pelno) { try { await zapis((s) => s.put(new Blob([b], { type: 'audio/mp4' }), nz(x))); Z.have.add(nz(x)); Z.zwolnil = false; } catch (e) { Z.blad = 'zapis: ' + (e && (e.name + ' ' + e.message)); if (/quota/i.test(Z.blad)) { Z.pelno = true; if (Z.zwolnil) Z.koniecMiejsca = true; } else Z.db = null; } }
       if (sas.some((y) => y && y.i === x.i)) await Z.trzymaj(nz(x), b);
       Z.zle = 0;
     } catch (e) { Z.blad = 'pobieranie: ' + (e && e.message); Z.zle = (Z.zle || 0) + 1; }
