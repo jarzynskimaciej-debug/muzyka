@@ -43,6 +43,7 @@ export function createMost({ open, link, razem, known, own }) {
     removeUpdateListener(f) { this.l.delete(f); }
     ping(alive = true) { for (const f of [...this.l]) f(alive); }
     queueJumpToItem(id, ok, err) { cmd({ type: 'QUEUE_UPDATE', currentItemId: id }).then(ok, err); }
+    queueJump(d) { cmd({ type: 'QUEUE_UPDATE', jump: d }).catch((e) => console.warn('most', e)); }
     queueRemoveItems(r, ok, err) { cmd({ ...r }).then(ok, err); }
     queueInsertItems(r, ok, err) { cmd({ ...r }).then(ok, err); }
     queueSetRepeatMode(m, ok, err) { cmd({ type: 'QUEUE_UPDATE', repeatMode: m }).then(ok, err); }
@@ -141,7 +142,7 @@ export function createMost({ open, link, razem, known, own }) {
     else if (o.t === 'odp') { const f = waiting.get(o.id); if (f) f(o); }
     else if (o.t === 'koniec') stop();
     else if (o.t === 'anulowano') picked('cancel');
-    else if ((o.t === 'maBib' || o.t === 'instrukcja' || o.t === 'noc') && own) own(o);
+    else if ((o.t === 'maBib' || o.t === 'instrukcja' || o.t === 'noc' || o.t === 'zapis') && own) own(o);
   }
   // Po powrocie do aplikacji pytamy o stan. Cisza = system zamknął aplikację w tle i trzeba połączyć się od nowa.
   let heard = 0, probe = 0;

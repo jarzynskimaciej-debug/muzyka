@@ -45,6 +45,15 @@ with sync_playwright() as p:
         cz(lambda:False,2); print('   ',g.evaluate("[document.title, document.getElementById('audio').paused, __mzk.S.tracks.size]"))
         g.evaluate("__in('next')"); n=len(ost('media')); ok(cz(lambda:any(x.get('s') and x['s'].get('playerState')=='PLAYING' for x in ost('media')[n:]),12),'„następna” z podglądu na pasku'); cz(lambda:False,3)
         g.evaluate("__in('toggle')"); ok(cz(lambda:ost('media')[-1]['s'].get('playerState')=='PAUSED',8),'pauza z podglądu'); g.evaluate("__in('toggle')"); cz(lambda:False,3)
+        # telewizor dostaje inną listę (pilotem albo z drugiego telefonu): strona ma ją przejąć i sterować od razu
+        def do(o): P.stdin.write(json.dumps(o)+'\n'); P.stdin.flush()
+        ids=g.evaluate("[...__mzk.S.tracks.values()].filter(m=>m.source!=='local').map(m=>m.id)"); inne=[ids[4],ids[2],ids[0]]
+        do({'t':'media','id':900,'m':{'type':'LOAD','ids':' '.join(inne),'i':0,'name':'Rock and Roll','key':'x','autoplay':True}}); ok(cz(lambda:g.evaluate("__mzk.S.queue.join(' ')")==' '.join(inne),5),'strona przejmuje listę z telewizora'); cz(lambda:False,2)
+        for k,(co,ma) in enumerate((('next',1),('next',2),('next',0))):
+            p0=len(g.evaluate('window.__out')); t0=time.time(); g.evaluate("__in('%s')"%co); w=cz(lambda:g.evaluate("__mzk.S.qi")==ma and any(x.get('s') and x['s'].get('qi')==ma and x['s'].get('playerState')=='PLAYING' for x in ost('media')[-4:]),6); wy=[m for m in g.evaluate('window.__out')[p0:] if m.startswith('tv ')]
+            ok(w and len(wy)==1 and 'jump' in wy[0] and len(wy[0])<120,'„%s”: jedno krótkie polecenie, gra po %.2f s (test dodaje do 0,2 s)'%(co,time.time()-t0))
+        g.evaluate("(id)=>{const r=[...document.querySelectorAll('.card')][0]; r&&r.querySelector('.card-play').click()}",ids[1]); ok(cz(lambda:any(json.loads(m[3:]).get('m',{}).get('ids') for m in g.evaluate('window.__out')[-6:] if m.startswith('tv ')),4),'wybór utworu: krótkie polecenie z samymi identyfikatorami'); ok(cz(lambda:ost('media')[-1]['s'].get('playerState')=='PLAYING',6),'i gra')
+        cz(lambda:False,4); do({'t':'diag'}); cz(lambda:ost('diag'),4); print('   diag:',json.dumps({k:v for k,v in ost('diag')[-1].items() if k!='ua'},ensure_ascii=False))
         g.click('.js-tv >> nth=0'); cz(lambda:False,1); g.screenshot(path='c_sheet.png'); cz(lambda:False,6)
         n=len(ost('maBib')); print('   ponowne wysyłki biblioteki:',n)
     print('błędy strony:',err[:5])

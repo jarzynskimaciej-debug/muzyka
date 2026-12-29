@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.7.2';
-import { createMost } from './most.js?v=1.7.2';
+import * as K from './crypto.js?v=1.7.3';
+import { createMost } from './most.js?v=1.7.3';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -15,7 +15,8 @@ export const castable = () => 'PresentationRequest' in window && !(window.chrome
 // app: { film(id) → wersja filmu albo 0, S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(), onError(),
 //        onEnd({name, time, at, playing, idle, user}) }
 export function createTV(app) {
-  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false, own: false, night: false };
+  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false, own: false, night: false, saved: null };
+  let fast = false, lastQ = '';       // fast: na telewizorze jest własna aplikacja od 1.2, która zna bibliotekę — wystarczą identyfikatory
   const S = app.S;
   let ctx = null, player = null, ctl = null;
   let watched = null, curItem = null, loadNo = 0, count = Infinity, userStop = false, volAt = 0, seekAt = 0;
@@ -124,7 +125,8 @@ export function createTV(app) {
     if (S.repeat === 'all' && ids.length < MAX_ITEMS) ids.push(...q.slice(0, MAX_ITEMS - ids.length));
     return { ids, at: S.qi - from, whole: false };
   }
-  const isWhole = () => S.queue.length <= MAX_ITEMS;
+  const isWhole = () => fast || S.queue.length <= MAX_ITEMS;
+  const shortQ = () => { const cur = S.queue[S.qi], ids = S.queue.filter((id) => { const m = S.tracks.get(id); return m && m.source !== 'local'; }); return { ids: ids.join(' '), i: Math.max(0, ids.indexOf(cur, Math.max(0, S.qi - (S.queue.length - ids.length)))), mix: !!S.shuffle }; };
   const mode = () => { const R = M().RepeatMode; return S.repeat === 'one' ? R.SINGLE : S.repeat === 'all' && isWhole() ? R.ALL : R.OFF; };
   const bytes = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
 
@@ -133,6 +135,11 @@ export function createTV(app) {
     if (!s || !m) return false;
     if (m.source === 'local') { app.toast('„' + m.title + '” jest tylko na tym urządzeniu, telewizor go nie zagra.'); return false; }
     const no = ++loadNo;
+    if (fast && libV) {
+      tv.playing = autoplay; tv.time = at; tv.at = Date.now(); tv.idle = false; tv.duration = m.duration || 0; app.onChange();
+      try { await s.loadMedia({ type: 'LOAD', ...shortQ(), currentTime: at, autoplay, repeatMode: mode(), name: (S.ctx && S.ctx.name) || '', key: S.ctx ? (S.ctx.type === 'pl' ? S.ctx.id : S.ctx.type) : '' }); watch(); return true; }
+      catch (e) { console.warn('tv krótko', e); if (no !== loadNo || !tv.on) return false; }      // telewizor nie zna jeszcze tego utworu: po staremu, z kluczami
+    }
     let film = false;
     tv.loading = true; tv.playing = autoplay; tv.time = at; tv.at = Date.now(); tv.idle = false; tv.duration = m.duration || 0;
     app.onChange();
@@ -172,6 +179,7 @@ export function createTV(app) {
   async function doSync() {
     const md = media();
     if (!tv.on || tv.loading || !md || md.playerState === 'IDLE') return;
+    if (fast && libV) { try { await session().loadMedia({ type: 'KOLEJKA', ...shortQ() }); await setRepeat(); return; } catch (e) { console.warn('tv kolejka krótko', e); } }
     const w = pickWindow(), next = w.ids.slice(w.at + 1);
     await prepare(next.map((id) => S.tracks.get(id)));
     const have = md.items || [], at = have.findIndex((i) => i.itemId === md.currentItemId);
@@ -208,6 +216,7 @@ export function createTV(app) {
   function pull() {
     const md = media();
     if (!tv.on || tv.loading || !md || md.playerState === 'IDLE') return;
+    if (fast && md.q && md.q + md.key !== lastQ) { lastQ = md.q + md.key; app.onQueue(md.q.split(' '), md.qi || 0, md.key, md.nazwa, !!md.mix); }      // telewizor gra co innego niż mamy na liście (pilot, drugi telefon): pokazujemy to samo
     if (md.currentItemId !== curItem) {
       const id = idOf(md);
       if (id && S.tracks.has(id)) {
@@ -216,6 +225,7 @@ export function createTV(app) {
         tv.duration = S.tracks.get(id).duration || (md.media && md.media.duration) || 0;
         if (moved) { tv.time = 0; tv.at = Date.now(); }
         app.onTrack(id);
+        if (fast && S.queue[md.qi] === id) S.qi = md.qi;
         if (moved && !isWhole()) { clearTimeout(pull.t); pull.t = setTimeout(sync, 3000); }
       }
     }
@@ -307,9 +317,12 @@ export function createTV(app) {
     if (o.t === 'instrukcja') return app.onInstall(o);
     if (o.t === 'maBib') { libV = o.b; return; }
     if (o.t === 'noc') { tv.night = !!o.on; return; }
+    if (o.t === 'zapis') { tv.saved = [o.n, o.z]; return; }
+    if (o.zapis) tv.saved = o.zapis;
     if ('noc' in o) tv.night = !!o.noc;
-    tv.own = !!(o.on && o.tv);
-    if (tv.own && !o.laczy && 'bib' in o) { libV = o.bib || ''; tv.sendLibrary(); }
+    tv.own = !!(o.on && o.tv); fast = tv.own && parseFloat(o.tv) >= 1.2;
+    if (!tv.own) lastQ = '';
+    if (tv.own && !o.laczy && 'bib' in o) { libV = o.bib || ''; clearTimeout(own.t); own.t = setTimeout(tv.sendLibrary, libV ? 6000 : 0); }      // sterowanie ma pierwszeństwo przed odświeżaniem biblioteki
   }
   tv.sendLibrary = () => {
     if (!tv.own || libBusy || !S.priv) return;
@@ -317,7 +330,8 @@ export function createTV(app) {
       const list = [...S.tracks.values()].filter((m) => m.source !== 'local');
       await prepare(list);
       const lib = await app.library(list.filter((m) => keys[m.id] && keys[m.id].a).map((m) => ({ m, k: keys[m.id] })));
-      const txt = JSON.stringify(lib), v = [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(txt)))].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('');
+      // kolory każde urządzenie liczy odrobinę inaczej, więc nie liczą się do wersji; inaczej telefon i laptop wysyłałyby bibliotekę na zmianę
+      const txt = JSON.stringify(lib), v = [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(JSON.stringify(lib, (k, x) => (k === 'col' || k === 'acc' ? undefined : x)))))].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('');
       if (v === libV || !tv.own || !lib.t.length) return;
       const n = 16000, ile = Math.ceil(txt.length / n);
       for (let i = 0; i < ile; i++) { most.send({ t: 'bib', v, nr: i, ile, d: txt.slice(i * n, i * n + n) }); if (i % 4 === 3) await new Promise((r) => setTimeout(r, 40)); }
@@ -379,6 +393,8 @@ export function createTV(app) {
     tv.playing = on; ctl.playOrPause(); keepAwake(); app.onChange();
   };
   tv.seek = (t) => { if (!ctl) return; seekAt = tv.at = Date.now(); tv.time = Math.max(0, t); player.currentTime = tv.time; ctl.seek(); app.onTime(); };
+  // Następny / poprzedni prosto na telewizorze: jedno krótkie polecenie, odpowiedź po ułamku sekundy.
+  tv.step = (d) => { const md = media(); if (!fast || !md || md.playerState === 'IDLE') return false; md.queueJump(d); return true; };
   // Skok do utworu, który telewizor już ma w kolejce (bez ponownego wczytywania).
   tv.jump = (id) => {
     const md = media();

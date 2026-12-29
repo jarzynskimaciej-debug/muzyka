@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.1';
+  const WER = '1.2';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -69,15 +69,69 @@
     u = RELAY + u.split('/').pop();
     return { n: nr++, i: id || '', u, t: md.title || 'Utwór', s: md.artist || '', c: md.images && md.images[0] && md.images[0].url ? RELAY + md.images[0].url.split('/').pop() : '', d: m.duration || 0 };
   }
+  let ld = 0;
   function load(at, play) {
     const c = cur(); if (!c) return;
-    clearTimeout(wait); want = at || 0; PL.idle = null; PL.state = play ? 'BUFFERING' : 'PAUSED';
-    au.src = c.u; au.load();
-    if (want) au.addEventListener('loadedmetadata', function f() { au.removeEventListener('loadedmetadata', f); try { au.currentTime = want; } catch (e) { } want = 0; });
-    if (play) go();
+    clearTimeout(wait); want = at || 0; PL.idle = null; PL.state = play ? 'BUFFERING' : 'PAUSED'; T0 = Date.now();
+    const my = ++ld, set = (u) => {
+      if (my !== ld) return;
+      au.src = u; au.load();
+      if (want) au.addEventListener('loadedmetadata', function f() { au.removeEventListener('loadedmetadata', f); if (my !== ld) return; try { au.currentTime = want; } catch (e) { } want = 0; });
+      if (PL.state !== 'PAUSED') go();
+    };
+    const u = Z.url(c); if (typeof u === 'string') set(u); else { au.pause(); u.then(set); }
     if (c.i) { const r = (mem.get('ostatnie') || []).filter((x) => x !== c.i); r.unshift(c.i); mem.put('ostatnie', r.slice(0, 20)); }
     remember(); changed(true);
   }
+  // ---- cała muzyka w pamięci telewizora: utwory pobierają się po kolei w tle, potem ruszają od razu i bez internetu
+  let T0 = 0; const czasy = [];
+  const Z = { db: null, have: new Set(), urls: new Map(), ok: mem.get('blob') !== false, pelno: false, robi: null, blad: '' };
+  const idb = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const zapis = (f) => new Promise((ok, no) => { const t = Z.db.transaction('a', 'readwrite'); t.oncomplete = () => ok(); t.onabort = t.onerror = () => no(t.error || new Error('zapis')); f(t.objectStore('a')); });
+  const kl = (c) => { const m = c.u.match(/[?&]k=([^&]+)/); return m ? m[1] : ''; };
+  Z.start = async () => {
+    try {
+      const r = indexedDB.open('fbcmuzyka', 1); r.onupgradeneeded = () => r.result.createObjectStore('a');
+      Z.db = await idb(r);
+      for (const k of await idb(Z.db.transaction('a').objectStore('a').getAllKeys())) Z.have.add(k);
+    } catch (e) { Z.blad = 'baza: ' + (e && e.message); }
+  };
+  // klucz w bazie = identyfikator i klucz pliku, więc podmieniony utwór pobierze się od nowa
+  const nz = (c) => c.i + '.' + kl(c).slice(0, 12);
+  Z.url = (c) => {
+    if (!Z.ok || !c.i) return c.u;
+    const n = nz(c), g = Z.urls.get(n); if (g) return g;
+    if (!Z.db || !Z.have.has(n)) return c.u;
+    return idb(Z.db.transaction('a').objectStore('a').get(n)).then((b) => { if (!b) throw new Error('brak'); return Z.trzymaj(n, b); }).catch(() => { Z.have.delete(n); return c.u; });
+  };
+  Z.trzymaj = (n, b) => {   // w pamięci podręcznej tylko sąsiedzi granego utworu
+    if (!Z.urls.has(n)) Z.urls.set(n, URL.createObjectURL(b instanceof Blob ? b : new Blob([b], { type: 'audio/mp4' })));
+    const u = Z.urls.get(n), c = cur(), blisko = new Set([-1, 0, 1, 2].map((d) => PL.q[(PL.i + d + PL.q.length) % (PL.q.length || 1)]).filter(Boolean).map(nz)); if (c) blisko.add(nz(c)); blisko.add(n);
+    for (const [k, v] of Z.urls) if (!blisko.has(k)) { URL.revokeObjectURL(v); Z.urls.delete(k); }
+    return u;
+  };
+  const pobierz = (u) => new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open('GET', u); x.responseType = 'arraybuffer'; x.timeout = 90000; x.onload = () => (x.status === 200 && x.response && x.response.byteLength > 50000 ? ok(x.response) : no(new Error('HTTP ' + x.status))); x.onerror = x.ontimeout = () => no(new Error('sieć')); x.send(); });
+  // Następne dwa i poprzedni zawsze pod ręką, potem reszta biblioteki.
+  Z.dalej = async () => {
+    if (Z.robi || !Z.ok || (PL.state !== 'PLAYING' && PL.state !== 'PAUSED')) return;
+    const n = PL.q.length, sas = n ? [1, 2, -1].map((d) => PL.q[(PL.i + d + n) % n]) : [], c = cur();
+    let x = sas.find((y) => y && y.i && !Z.urls.has(nz(y)) && y !== c), wBazie = x && Z.have.has(nz(x));
+    if (x && !wBazie && Z.pelno && Z.urls.size > 5) x = null;
+    if (!x && Z.db && !Z.pelno) { x = (c && c.i && !Z.have.has(nz(c)) ? c : null) || PL.q.find((y) => y.i && !Z.have.has(nz(y))) || ((lib && lib.t.find((y) => y.k && !Z.have.has(y.i + '.' + y.k.slice(0, 12)))) || null); if (x && !x.u) x = mk(x.i); }
+    if (!x) return;
+    Z.robi = x.i;
+    try {
+      const b = wBazie ? await idb(Z.db.transaction('a').objectStore('a').get(nz(x))) : await pobierz(x.u);
+      if (!wBazie && Z.db && !Z.pelno) { try { await zapis((s) => s.put(new Blob([b], { type: 'audio/mp4' }), nz(x))); Z.have.add(nz(x)); } catch (e) { Z.blad = 'zapis: ' + (e && (e.name + ' ' + e.message)); if (/quota/i.test(Z.blad)) Z.pelno = true; else Z.db = null; } }
+      if (sas.some((y) => y && y.i === x.i)) Z.trzymaj(nz(x), b);
+      Z.zle = 0;
+    } catch (e) { Z.blad = 'pobieranie: ' + (e && e.message); Z.zle = (Z.zle || 0) + 1; }
+    Z.robi = null; clearTimeout(Z.t); Z.t = setTimeout(Z.dalej, Z.zle ? Math.min(60000, 3000 << Z.zle) : 400);
+    if (Z.have.size !== Z.mowil && (Z.have.size % 5 === 0 || Z.have.size >= (lib ? lib.t.length : 0))) { Z.mowil = Z.have.size; send({ t: 'zapis', n: ile(), z: lib ? lib.t.length : 0 }); }
+  };
+  const ile = () => (lib ? lib.t.filter((y) => y.k && Z.have.has(y.i + '.' + y.k.slice(0, 12))).length : 0);
+  Z.sprzataj = () => { if (!Z.db || !lib || !lib.t.length) return; const zyja = new Set(lib.t.map((y) => y.i + '.' + String(y.k).slice(0, 12))), out = [...Z.have].filter((k) => !zyja.has(k)); if (out.length) zapis((s) => out.forEach((k) => s.delete(k))).then(() => { out.forEach((k) => Z.have.delete(k)); Z.pelno = false; }).catch(() => {}); };
+
   function go() {
     const r = au.play();
     if (r && r.catch) r.catch((e) => { if (e.name === 'NotAllowedError') { PL.state = 'PAUSED'; changed(); say('Naciśnij OK na pilocie, żeby zagrać'); } });
@@ -115,13 +169,16 @@
   const remember = () => mem.put('stan', { q: PL.q.map((x) => x.i), i: PL.i, rep: PL.rep, mix: PL.mix, name: PL.name, key: PL.key });
   function broken() {
     clearTimeout(wait);
+    if (au.error && /^blob:/.test(au.src)) {      // ten telewizor nie gra z pamięci: wracamy do sieci, na stałe
+      Z.blad = 'blob: ' + au.error.code + ' ' + (au.error.message || ''); Z.ok = false; mem.put('blob', false); return load(pos(), PL.state !== 'PAUSED');
+    }
     if (PL.state === 'PAUSED' && !au.error) return;
     const c = cur(), t = pos(); if (!c) return;
     if (retry !== c.n) { retry = c.n; wait = setTimeout(() => load(t, PL.state !== 'PAUSED'), 1500); return; }   // raz ten sam utwór od nowa
     if (++bad > 3) { PL.state = 'IDLE'; PL.idle = 'ERROR'; changed(); return say('Nie mogę pobrać muzyki. Sprawdź, czy telewizor ma internet.'); }
     say('Nie udało się wczytać „' + c.t + '”. Gram następny.'); wait = setTimeout(() => step(1, true), 1200);
   }
-  au.addEventListener('playing', () => { bad = 0; retry = 0; clearTimeout(wait); if (PL.state !== 'PLAYING') { PL.state = 'PLAYING'; } changed(); });
+  au.addEventListener('playing', () => { if (T0) { czasy.push([Date.now() - T0, /^blob:/.test(au.src) ? 'pamięć' : 'sieć']); if (czasy.length > 30) czasy.shift(); T0 = 0; } clearTimeout(Z.t); Z.t = setTimeout(Z.dalej, 1500); bad = 0; retry = 0; clearTimeout(wait); if (PL.state !== 'PLAYING') { PL.state = 'PLAYING'; } changed(); });
   au.addEventListener('waiting', () => { if (PL.state === 'PLAYING') { PL.state = 'BUFFERING'; changed(); clearTimeout(wait); wait = setTimeout(broken, 20000); } });
   au.addEventListener('ended', () => step(1, true));
   au.addEventListener('error', broken);
@@ -149,10 +206,12 @@
     const o = { mediaSessionId: PL.sesja, playerState: PL.state, currentTime: pos(), currentItemId: c.n, repeatMode: PL.rep, media: one(c).media };
     o.media.metadata = { title: c.t, artist: c.s, images: c.c ? [{ url: c.c }] : [] };   // telefon pokazuje to na ekranie blokady
     if (PL.idle) o.idleReason = PL.idle;
+    if (full) Object.assign(o, { q: PL.q.map((x) => x.i).join(' '), qi: PL.i, key: PL.key, nazwa: PL.name, mix: PL.mix });      // cała kolejka krótko: telefon i laptop pokazują to samo, co telewizor
+    o.qi = PL.i;
     if (full) { const a = Math.max(0, Math.min(PL.i - 10, PL.q.length - 60)); o.items = PL.q.slice(a, a + 60).map(one); }
     return o;
   };
-  const hello = () => ({ t: 'stan', on: true, laczy: false, tv: WER, bib: lib ? lib.v : '', noc, level: VOL.level, muted: VOL.muted, fixed: VOL.fixed, media: media(true) || undefined });
+  const hello = () => ({ t: 'stan', on: true, laczy: false, tv: WER, bib: lib ? lib.v : '', noc, zapis: [ile(), lib ? lib.t.length : 0], level: VOL.level, muted: VOL.muted, fixed: VOL.fixed, media: media(true) || undefined });
   const state = () => send({ t: 'glos', level: VOL.level, muted: VOL.muted, fixed: VOL.fixed });
   function connect() {
     let s; try { s = ws = new WebSocket(KANAL); } catch (e) { return void setTimeout(connect, 5000); }
@@ -168,6 +227,10 @@
     if (d.t === 'czesc' || d.t === 'stan') return send(hello(), from);
     if (d.t === 'puls') return send({ t: 'puls' }, from);
     if (d.t === 'noc') return night(!!d.on);
+    if (d.t === 'diag') {
+      const w = (e) => send({ t: 'diag', wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, robi: Z.robi, urls: Z.urls.size, miejsce: e && [e.usage, e.quota] }, from);
+      return navigator.storage && navigator.storage.estimate ? void navigator.storage.estimate().then(w, () => w()) : w();
+    }
     if (d.t === 'odswiez') { mem.put('wroc', { t: pos(), gra: PL.state === 'PLAYING' || PL.state === 'BUFFERING', noc, at: Date.now() }); return location.reload(); }   // nowa wersja ekranu bez zamykania Muzyki
     if (d.t === 'glos') {
       if (T && T.tvaudiocontrol) tv(() => { if (d.level != null) T.tvaudiocontrol.setVolume(Math.round(d.level * 100)); if (d.muted != null) T.tvaudiocontrol.setMute(!!d.muted); });
@@ -180,7 +243,7 @@
       parts.a[d.nr] = d.d;
       if (parts.a.filter((x) => x != null).length < d.ile) return;
       const l = JSON.parse(parts.a.join('')); parts = null; l.v = d.v;
-      const first = !lib; useLib(l); mem.put('bib', l);
+      const first = !lib; useLib(l); mem.put('bib', l); Z.sprzataj(); clearTimeout(Z.t); Z.t = setTimeout(Z.dalej, 3000);
       for (const x of PL.q) { const y = byId.get(x.i); if (y) { x.s = y.s || ''; x.c = cover(y); x.col = y.col; x.d = y.d || x.d; } }   // kolejka mogła przyjść przed biblioteką
       const p = PL.name && lib.p.find((y) => y.n === PL.name); if (p) PL.key = p.i; else if (PL.name === 'Wszystkie utwory') PL.key = 'all';
       shown = 0; render(first); changed();
@@ -188,7 +251,12 @@
     }
     if (d.t !== 'media' || !d.m) return;
     const m = d.m, ok = () => { if (d.id != null && d.id >= 0) send({ t: 'odp', id: d.id, ok: true, r: 'MEDIA_STATUS' }, from); };
-    if (m.type === 'LOAD') {
+    if (m.type === 'LOAD' && m.ids) {      // własny, krótki zapis: same identyfikatory, resztę telewizor ma w bibliotece
+      const ids = m.ids.split(' '), q = ids.map(mk); if (!q[m.i]) throw new Error('nie mam tego utworu');
+      const c = q[m.i]; PL.q = q.filter(Boolean); PL.i = PL.q.indexOf(c); PL.sesja++; PL.mix = !!m.mix; bad = 0; PL.name = m.name || ''; PL.key = m.key || ''; if (m.repeatMode) PL.rep = m.repeatMode;
+      load(m.currentTime || 0, m.autoplay !== false); hideAsk(); show('now');
+    }
+    else if (m.type === 'LOAD') {
       const q = m.queueData, items = (q && q.items) || [{ media: m.media }];
       PL.q = items.map(mkMedia); PL.i = Math.max(0, Math.min((q && q.startIndex) || 0, PL.q.length - 1)); PL.sesja++; PL.mix = false; bad = 0;
       PL.name = (q && q.name && q.name !== 'Muzyka' && q.name) || ''; const p = lib && lib.p.find((x) => x.n === PL.name); PL.key = p ? p.i : '';
@@ -205,6 +273,10 @@
       if (m.currentItemId != null) { const i = PL.q.findIndex((x) => x.n === m.currentItemId); if (i >= 0) { PL.i = i; load(m.currentTime || 0, true); } }
       else if (m.jump) step(m.jump);
       changed(true);
+    }
+    else if (m.type === 'KOLEJKA') {       // nowa kolejność bez przerywania tego, co gra
+      const c = cur(), q = m.ids.split(' ').map((id, k) => (k === m.i && id === c.i ? c : mk(id))); if (q[m.i] !== c) throw new Error('gram już co innego');
+      PL.q = q.filter(Boolean); PL.i = PL.q.indexOf(c); PL.mix = !!m.mix; changed(true);
     }
     else if (m.type === 'QUEUE_REMOVE') { const c = cur(), z = new Set(m.itemIds || []); PL.q = PL.q.filter((x) => x === c || !z.has(x.n)); PL.i = PL.q.indexOf(c); changed(true); }
     else if (m.type === 'QUEUE_INSERT') { const n = (m.items || []).map(mkMedia), b = m.insertBefore != null ? PL.q.findIndex((x) => x.n === m.insertBefore) : -1; if (b >= 0) { PL.q.splice(b, 0, ...n); if (b <= PL.i) PL.i += n.length; } else PL.q = PL.q.concat(n); changed(true); }
@@ -527,7 +599,7 @@
   useLib(mem.get('bib'));
   const old = mem.get('stan');
   if (lib && old && old.q && old.q.length) { PL.q = old.q.map(mk).filter(Boolean); PL.i = Math.max(0, Math.min(old.i, PL.q.length - 1)); PL.rep = old.rep || 'REPEAT_ALL'; PL.mix = !!old.mix; PL.name = old.name || ''; PL.key = old.key || ''; if (PL.q.length) PL.state = 'PAUSED'; }
-  document.body.append(root);
+  document.body.append(root); Z.start().then(() => { Z.sprzataj(); if (PL.state === 'PAUSED') Z.t = setTimeout(Z.dalej, 4000); });
   const st = document.getElementById('start'); if (st) st.remove();
   render(true); if (cur()) changed(false);
   const wr = mem.get('wroc'); if (wr) { mem.put('wroc', null); if (cur() && Date.now() - wr.at < 60000) { load(wr.t, wr.gra); show('now'); if (wr.noc) night(true); } }

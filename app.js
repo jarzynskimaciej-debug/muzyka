@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.7.2';
-import { createTV, castable } from './tv.js?v=1.7.2';
-import { createLyrics } from './teksty.js?v=1.7.2';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.2';
+import * as K from './crypto.js?v=1.7.3';
+import { createTV, castable } from './tv.js?v=1.7.3';
+import { createLyrics } from './teksty.js?v=1.7.3';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.3';
 
-const VERSION = '1.7.2';
+const VERSION = '1.7.3';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -255,6 +255,17 @@ const CAST = createTV({
     }
     if (curId === id) return;
     curId = id;
+    updateMediaSession(S.tracks.get(id)); saveState(); renderAll();
+  },
+  // Telewizor gra inną listę niż ta tutaj (uruchomioną pilotem albo z drugiego urządzenia): przejmujemy ją, żeby „następna” znaczyło to samo.
+  onQueue(ids, i, key, name, mix) {
+    const id = ids[i], q = ids.filter((x) => S.tracks.has(x)); if (!q.length || !S.tracks.has(id)) return;
+    if (q.join() !== S.queue.join()) {
+      S.queue = q; S.shuffle = mix;
+      const pl = key && S.pls.get(key); S.ctx = pl ? { type: 'pl', id: key, name: pl.name } : { type: 'all', name: name || 'Wszystkie utwory' };
+      S.order = mix ? (pl ? plIds(pl) : key === 'all' ? libIds() : q.slice()) : q.slice();
+    }
+    S.qi = Math.max(0, q.indexOf(id, Math.max(0, i - (ids.length - q.length)))); curId = id;
     updateMediaSession(S.tracks.get(id)); saveState(); renderAll();
   },
   onFinish() { S.qi = 0; curId = S.queue[0] || curId; saveState(); renderAll(); },
@@ -1216,7 +1227,7 @@ function toggle() {
 function next(user = false) {
   if (!S.queue.length) return;
   if (!user && S.repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); return; }
-  if (TV.on) return playAt(tvStep(1));
+  if (TV.on) return TV.step(1) || playAt(tvStep(1));
   let n = S.qi + 1;
   if (n >= S.queue.length) {
     if (S.repeat === 'all' || user) n = 0;
@@ -1227,7 +1238,7 @@ function next(user = false) {
 function prev() {
   if (!S.queue.length) return;
   if (curTime() > 3) return seekTo(0);
-  if (TV.on) return playAt(S.qi > 0 || S.repeat === 'all' ? tvStep(-1) : 0);
+  if (TV.on) return TV.step(-1) || playAt(S.qi > 0 || S.repeat === 'all' ? tvStep(-1) : 0);
   playAt(S.qi > 0 ? S.qi - 1 : (S.repeat === 'all' ? S.queue.length - 1 : 0));
 }
 // Telewizor nie ma plików dodanych tylko na tym urządzeniu — nie zagra ich, a przy „następny” omijamy je.
@@ -2030,6 +2041,7 @@ function tvSheet() {
     act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
     PROG ? act('tv', 'Zmień telewizor', () => { TV.stop(); progTv({ t: 'zapomnij' }); }) : null,
     TV.own ? act('tv', 'Pokaż Muzykę na telewizorze', () => { TV.send({ t: 'przywolaj' }); closeSheet(); }) : null,
+    TV.own && TV.saved && TV.saved[1] ? h('p', { class: 'sheet-note' }, TV.saved[0] >= TV.saved[1] ? 'Cała muzyka jest zapisana na telewizorze.' : 'Na telewizorze zapisano ' + TV.saved[0] + ' z ' + TV.saved[1] + ' utworów. Reszta pobiera się sama w czasie grania.') : null,
     TV.own ? toggleRow('Tryb nocny na telewizorze', 'Czarny ekran, widać tylko tekst piosenki.', TV.night, (v) => { TV.night = v; TV.send({ t: 'noc', on: v }); }) : null,
     S.films[curId] && !TV.own ? toggleRow('Teksty na telewizorze', 'Na ekranie widać słowa piosenki.', S.settings.tvWords !== false, (v) => {
       S.settings.tvWords = v; saveSettings();
