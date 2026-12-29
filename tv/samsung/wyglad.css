@@ -74,6 +74,7 @@ html,body{overflow:hidden;background:#000}
 .tr .s{font-size:24px;color:#a7a7a7}
 .tr .mic{color:#a7a7a7;margin:0 26px;flex:none}
 .tr .d{color:#a7a7a7;font-size:26px;width:84px;text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.nar{position:absolute;right:122px;top:-42px;font-size:24px;color:#a7a7a7}
 .tr .po{color:#a7a7a7;font-size:24px;line-height:1.3;text-align:right;width:140px;flex:none;font-variant-numeric:tabular-nums}
 .tr.f{background:rgba(255,255,255,.2)}
 .tr.f .n,.tr.f .s,.tr.f .d,.tr.f .po,.tr.f .mic{color:#fff}

@@ -13,7 +13,7 @@ dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowan
 
 ## Dane
 - `data/index.json` — jawna lista identyfikatorów: `tracks: [{id, h (skrót dźwięku do wykrywania duplikatów), added, u}]`, `playlists: [{id, u}]`.
-- **Kolumna „Powstał” (1.7.5, 29.12.2026: „do każdego utworu dawaj kolumnę z datą i godziną utworzenia”)** — pole `p` w index.json. `dodaj.mjs` i odtwarzacz biorą je same z pliku: pliki z Gemini mają podpis C2PA ze znacznikiem czasu (`bornOf` w crypto.js); gdy podpisu brak, `--born ISO`. Widać ją na laptopie, w telefonie i na telewizorze (`po` w bibliotece). Listy są ułożone od najnowszego według tej daty. Dziesięć starszych plików (21–24.12) nie ma podpisu — tam jest czas utworzenia linku.
+- **Kolumna „Narodziny” (1.7.6, 29.12.2026: „do każdego utworu dawaj kolumnę z datą i godziną utworzenia”, „podpisz kategorię »Narodziny«”)** — pole `p` w index.json. `dodaj.mjs` i odtwarzacz biorą je same z pliku: pliki z Gemini mają podpis C2PA ze znacznikiem czasu (`bornOf` w crypto.js); gdy podpisu brak, `--born ISO`. Widać ją na laptopie, w telefonie i na telewizorze (`po` w bibliotece). Listy są ułożone od najnowszego według tej daty. Dziesięć starszych plików (21–24.12) nie ma podpisu — tam jest czas utworzenia linku.
 - `data/t/<id>.a` dźwięk, `.m` opis (tytuł, album, gatunek, czas), `.c` okładka — zaszyfrowane.
 - `data/t/<id>.l` tekst z czasem słów, `data/t/<id>.v` obraz z tekstem na telewizor (w index.json pola `l` i `v` = wersje, brak pola = brak pliku).
 - `data/p/<id>.p` — playlista (zaszyfrowana). Tworzy je odtwarzacz.

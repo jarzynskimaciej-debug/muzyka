@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.7.5';
-import { createTV, castable } from './tv.js?v=1.7.5';
-import { createLyrics } from './teksty.js?v=1.7.5';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.5';
+import * as K from './crypto.js?v=1.7.6';
+import { createTV, castable } from './tv.js?v=1.7.6';
+import { createLyrics } from './teksty.js?v=1.7.6';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.6';
 
-const VERSION = '1.7.5';
+const VERSION = '1.7.6';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -136,7 +136,7 @@ function bornParts(m) {
 }
 function bornCell(m) {
   const b = bornParts(m); if (!b) return h('span', { class: 'tr-added' });
-  return h('span', { class: 'tr-added', title: 'Powstał ' + b[0] + b[1] + ' o ' + b[2] }, h('span', {}, b[0], h('span', { class: 'yy' }, b[1].slice(0, 2)), b[1].slice(2)), h('span', { class: 'hh' }, b[2]));
+  return h('span', { class: 'tr-added', title: 'Narodziny: ' + b[0] + b[1] + ', ' + b[2] }, h('span', {}, b[0], h('span', { class: 'yy' }, b[1].slice(0, 2)), b[1].slice(2)), h('span', { class: 'hh' }, b[2]));
 }
 const fmtMB = (b) => (b / 1048576).toFixed(b > 104857600 ? 0 : 1).replace('.', ',') + ' MB';
 const newId = () => 't' + K.hex(K.rand(5));
@@ -1653,7 +1653,7 @@ function viewList({ type, id, title, kind, ids, art, pl }) {
 function trackTable(ids, ctx, pl) {
   const edit = S.editPl && pl;
   return h('div', { class: 'tt' + (edit ? ' editing' : '') },
-    h('div', { class: 'tt-head' }, h('span', { class: 'tr-n' }, '#'), h('span', {}, 'Tytuł'), h('span', { class: 'tr-album' }, 'Album'), h('span', { class: 'tr-added' }, 'Powstał'), h('span', { class: 'tr-dur' }, ic('clock', 16)), h('span', {})),
+    h('div', { class: 'tt-head' }, h('span', { class: 'tr-n' }, '#'), h('span', {}, 'Tytuł'), h('span', { class: 'tr-album' }, 'Album'), h('span', { class: 'tr-added' }, 'Narodziny'), h('span', { class: 'tr-dur' }, ic('clock', 16)), h('span', {})),
     h('ol', { class: 'tl' }, ids.map((id, i) => trackRow(id, i, ids, ctx, pl, edit))));
 }
 function subOf(m) { return m.artist || m.album || m.genre || (m.source === 'local' ? 'Plik z urządzenia' : ''); }

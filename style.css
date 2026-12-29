@@ -422,7 +422,9 @@ body:has(.tvlost:not([hidden])) .toasts { margin-bottom: 64px; }
   .hero-meta { color: var(--sub); }
   .actions { gap: 12px; padding: 8px 0 12px; }
   .actions .bigplay { order: 9; margin-left: auto; }
-  .tt-head { display: none; }
+  .tt-head { display: flex; justify-content: flex-end; height: 22px; margin: 0; padding: 0 48px 0 0; border: 0; }
+  .tt-head > * { display: none; }
+  .tt:not(.editing) .tt-head .tr-added { display: block; font-size: 12px; }
   .tr, .tt.editing .tr { grid-template-columns: minmax(0, 1fr) auto 40px; height: 64px; padding: 0; gap: 8px; }
   .tt.editing .tr { grid-template-columns: minmax(0, 1fr) 116px; }
   .tr:hover { background: transparent; }

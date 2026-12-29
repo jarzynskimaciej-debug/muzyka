@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.6';
+  const WER = '1.7';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -485,6 +485,7 @@
       L.rows.append(el);
       return { el, id, n: x.n, draw: () => pic(a, key === 'queue' ? x.c : cover(x)) };
     });
+    if (src.some((x) => x.po || (byId.get(x.i) || {}).po)) L.rows.append(h('div', { class: 'nar' }, 'Narodziny'));
     listT.set(key === 'queue' ? (cur() && (cur().col || (byId.get(cur().i) || {}).col)) || '#5a5a5a' : colorOf(ids));
     Q.i = Math.min(keepI, Math.max(0, Q.rows.length - 1)); Q.at = 'list'; Q.btn = 0;
     if (!stay) { const g = key === 'queue' ? PL.i : PL.key === key && cur() ? ids.indexOf(cur().i) : -1; if (g > 0) Q.i = g; show('list'); } else focus();
