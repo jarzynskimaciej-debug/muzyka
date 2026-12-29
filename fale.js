@@ -64,7 +64,7 @@
       nit(0, z, 1.25, gr.p, 1); nit(2.1, z * 1.18, 1.1, gr.p, 1); if (!me.lekko) { nit(4.2, z * .86, 1.35, gr.p, 1); nit(5.3, z * 1.42, .8, gr.p, 1); } if (!me.pasek && !me.lekko) nit(1.2, z * .7, 1.5, gr.p, 1);
       nit(3.3, z * 1.05, .42, gr.m, me.pasek ? 1.8 : 2.6);
       // punkt „teraz”
-      var yy = Y[N - 1] + A * (.1 + gl) * gl * .42 * Math.sin((X0 + pps * t) * z * 1.05 * 1.1 + 3.3), r = (me.pasek ? 2.2 : 4) + gl * (me.pasek ? 2.6 : 6);
+      var yy = Y[N - 1] + A * (.1 + gl) * gl * .42 * Math.sin((X0 + pps * t) * z * 1.05 * 1.1 + 3.3), r = me.pasek ? 2.2 + gl * 2.6 : (3.4 + gl * 5) * Math.min(1, .35 + H / 400);
       if (!me.noc) { var rg = g.createRadialGradient(X0, yy, 0, X0, yy, r * 5); rg.addColorStop(0, 'rgba(' + me.mel + ',.55)'); rg.addColorStop(1, 'rgba(' + me.mel + ',0)'); g.fillStyle = rg; g.beginPath(); g.arc(X0, yy, r * 5, 0, TAU); g.fill(); }
       g.fillStyle = me.noc ? 'rgba(' + me.mel + ',.6)' : 'rgba(255,248,232,.96)'; g.beginPath(); g.arc(X0, yy, me.noc ? r * .7 : r, 0, TAU); g.fill();
       g.globalAlpha = 1;

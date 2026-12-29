@@ -584,5 +584,6 @@ canvas.fala { display: none; pointer-events: none; }
 @media (min-width: 901px) {
   .z-fala { --bar-h: 146px; }
   .z-fala .bar { padding-top: 66px; }
+  .z-fala .fala-pelna { width: 100vw; margin-left: calc(50% - 50vw); height: clamp(110px, 17vh, 190px); }
   .z-fala .fala-pasek { display: block; position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 70px; }
 }
