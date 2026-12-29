@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '2.1';
+  const WER = '2.2';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -609,10 +609,11 @@
     if (F.id !== c.i) faleDla(c.i);
     if (!F.dane) return;
     const gra = PL.state === 'PLAYING' && !want, st = noc ? 'noc' : now.classList.contains('slowa') ? 'slowa' : 'dzien';
-    if (ts - faP < (noc ? 45 : 30)) return; faP = ts;
+    if (ts - faP < (noc || F.rys.lekko ? 45 : 30)) return; faP = ts;
     if (F.st !== st) { F.st = st; F.rys.noc = noc; F.rys.mel = noc ? '255,190,120' : '232,190,96'; F.rys.str = noc ? '255,214,170' : '160,212,240'; F.rys.rozmiar(noc ? 1400 : 1920, noc ? 230 : st === 'slowa' ? 220 : 330, 1); F.g = null; }
     if (!gra && F.g === false) return; F.g = gra;
     const a = performance.now(); F.rys.moc = gra ? 1 : .5; F.rys.rysuj(pos()); F.ms = F.ms * .95 + (performance.now() - a) * .05; F.kl++;
+    if (F.kl % 60 === 0 && F.ms > 13 && !F.rys.lekko) F.rys.lekko = true;
   }
 
   // ---------------------------------------------------------------- zegar

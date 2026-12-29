@@ -6,7 +6,7 @@
   function Fale(cv, opt) {
     opt = opt || {};
     var g = cv.getContext('2d'), W = 0, H = 0, dpr = 1, D = null, n = 0, fps = 20, lo = 0, hi = 1, me = {}, gr = null, key = '';
-    me.noc = !!opt.noc; me.pasek = !!opt.pasek; me.mel = opt.mel || '218,178,90'; me.str = opt.str || '150,205,235'; me.moc = 1; me.puls = 0;
+    me.noc = !!opt.noc; me.pasek = !!opt.pasek; me.mel = opt.mel || '218,178,90'; me.str = opt.str || '150,205,235'; me.moc = 1; me.lekko = false;   // lekko = mniej warstw, gdy urządzenie nie nadąża
 
     me.dane = function (b) {   // Uint8Array pliku albo null
       D = null; n = 0; if (!b || b.length < 13 || b[0] !== 70 || b[1] !== 65) return false;
@@ -53,15 +53,15 @@
         var a = me.pasek ? Math.max(struna(f, 5 - s * 2), struna(f, 4 - s * 2)) : struna(f, 5 - s), y = b0 + s * odst, mod = 2 + ((s * 2 + 1) % 4), amp = Math.pow(a, .7) * (me.pasek ? H * .11 : H * .07), om = Math.cos(t * TAU * (5.2 + s * .55)), q = TAU / 2 * mod / W, gr2 = me.pasek ? .8 : .9 + s * .22;
         g.strokeStyle = gr.c; g.lineWidth = gr2; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
         if (a < .03) continue;
-        if (!me.noc) { g.fillStyle = gr.o; g.globalAlpha = me.moc * Math.min(1, a * 1.1); g.beginPath(); g.moveTo(0, y); for (x = 0; x <= W; x += dx * 2) g.lineTo(x, y - amp * Math.abs(Math.sin(q * x))); for (x = W; x >= 0; x -= dx * 2) g.lineTo(x, y + amp * Math.abs(Math.sin(q * x))); g.closePath(); g.fill(); }
+        if (!me.noc && !me.lekko) { g.fillStyle = gr.o; g.globalAlpha = me.moc * Math.min(1, a * 1.1); g.beginPath(); g.moveTo(0, y); for (x = 0; x <= W; x += dx * 2) g.lineTo(x, y - amp * Math.abs(Math.sin(q * x))); for (x = W; x >= 0; x -= dx * 2) g.lineTo(x, y + amp * Math.abs(Math.sin(q * x))); g.closePath(); g.fill(); }
         g.globalAlpha = me.moc * Math.min(1, .35 + a); g.strokeStyle = gr.s; g.lineWidth = gr2 + a * (me.pasek ? .7 : 1.4); g.beginPath();
         for (x = 0; x <= W; x += dx) { u = y + amp * om * (Math.sin(q * x) * .82 + Math.sin(q * 2 * x + t * 3) * .18); if (x) g.lineTo(x, u); else g.moveTo(x, u); } g.stroke(); g.globalAlpha = me.moc;
       }
       // melodia: jedwabna wstęga z kilku nitek, grubość = głośność, wysokość = wysokość dźwięku
       function nit(fa, k, w, styl, sz) { g.strokeStyle = styl; g.lineWidth = sz; g.beginPath(); for (var i = 0; i < N; i++) { var x = i * dx, yy = Y[i] + (k ? A * (.1 + L[i]) * L[i] * w * Math.sin((x + pps * t) * k * 1.1 + fa) : 0); if (i) g.lineTo(x, yy); else g.moveTo(x, yy); } g.stroke(); }
       var z = W > 1200 ? .0085 : W > 700 ? .014 : .03, gl = glo(f);
-      if (!me.noc) { nit(0, 0, 0, gr.g, me.pasek ? 12 : H * .085); nit(0, 0, 0, gr.g, me.pasek ? 6 : H * .04); }
-      nit(0, z, 1.25, gr.p, 1); nit(2.1, z * 1.18, 1.1, gr.p, 1); nit(4.2, z * .86, 1.35, gr.p, 1); nit(5.3, z * 1.42, .8, gr.p, 1); if (!me.pasek) nit(1.2, z * .7, 1.5, gr.p, 1);
+      if (!me.noc && !me.lekko) { nit(0, 0, 0, gr.g, me.pasek ? 12 : H * .085); nit(0, 0, 0, gr.g, me.pasek ? 6 : H * .04); }
+      nit(0, z, 1.25, gr.p, 1); nit(2.1, z * 1.18, 1.1, gr.p, 1); if (!me.lekko) { nit(4.2, z * .86, 1.35, gr.p, 1); nit(5.3, z * 1.42, .8, gr.p, 1); } if (!me.pasek && !me.lekko) nit(1.2, z * .7, 1.5, gr.p, 1);
       nit(3.3, z * 1.05, .42, gr.m, me.pasek ? 1.8 : 2.6);
       // punkt „teraz”
       var yy = Y[N - 1] + A * (.1 + gl) * gl * .42 * Math.sin((X0 + pps * t) * z * 1.05 * 1.1 + 3.3), r = (me.pasek ? 2.2 : 4) + gl * (me.pasek ? 2.6 : 6);
