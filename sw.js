@@ -1,8 +1,8 @@
 // Odtwarzacz działa bez internetu: ten plik trzyma kopię aplikacji.
 // Muzyki tu nie ma — utwory aplikacja zapisuje sama (zaszyfrowane pliki → pamięć urządzenia).
-const V = 'muzyka-1.7.4';
+const V = 'muzyka-1.7.5';
 const SHELL = [
-  './', 'index.html', 'app.js?v=1.7.4', 'crypto.js?v=1.7.4', 'tv.js?v=1.7.4', 'most.js?v=1.7.4', 'teksty.js?v=1.7.4', 'razem.js?v=1.7.4', 'ekran.js?v=1.7.4', 'ekran-kod.js?v=1.7.4', 'ekran.css?v=1.7.4', 'style.css?v=1.7.4', 'manifest.webmanifest',
+  './', 'index.html', 'app.js?v=1.7.5', 'crypto.js?v=1.7.5', 'tv.js?v=1.7.5', 'most.js?v=1.7.5', 'teksty.js?v=1.7.5', 'razem.js?v=1.7.5', 'ekran.js?v=1.7.5', 'ekran-kod.js?v=1.7.5', 'ekran.css?v=1.7.5', 'style.css?v=1.7.5', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/fbc.svg', 'icons/muzyka.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   'fonts/figtree-latin-400-normal.woff2', 'fonts/figtree-latin-ext-400-normal.woff2',
   'fonts/figtree-latin-500-normal.woff2', 'fonts/figtree-latin-ext-500-normal.woff2',

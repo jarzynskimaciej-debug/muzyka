@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.7.4';
-import { createTV, castable } from './tv.js?v=1.7.4';
-import { createLyrics } from './teksty.js?v=1.7.4';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.4';
+import * as K from './crypto.js?v=1.7.5';
+import { createTV, castable } from './tv.js?v=1.7.5';
+import { createLyrics } from './teksty.js?v=1.7.5';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.5';
 
-const VERSION = '1.7.4';
+const VERSION = '1.7.5';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -126,15 +126,17 @@ function plural(n, one, few, many) {
   return d >= 2 && d <= 4 && !(t >= 12 && t <= 14) ? few : many;
 }
 const utw = (n) => n + ' ' + plural(n, 'utwór', 'utwory', 'utworów');
-function fmtDate(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (isNaN(d)) return '';
-  const days = Math.floor((Date.now() - d) / 86400000);
-  if (days < 1) return 'dzisiaj';
-  if (days < 2) return 'wczoraj';
-  if (days < 7) return days + ' dni temu';
-  return d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' });
+// Data i godzina powstania utworu (w index.json pole p; gdy go brak, czas dodania).
+const bornAt = (m) => S.born[m.id] || m.born || m.added || '';
+const byBorn = (a, b) => String(bornAt(b)).localeCompare(String(bornAt(a)));
+function bornParts(m) {
+  const d = new Date(bornAt(m) || NaN); if (isNaN(d)) return null;
+  const z = (n) => String(n).padStart(2, '0');
+  return [z(d.getDate()) + '.' + z(d.getMonth() + 1) + '.', String(d.getFullYear()), z(d.getHours()) + ':' + z(d.getMinutes())];
+}
+function bornCell(m) {
+  const b = bornParts(m); if (!b) return h('span', { class: 'tr-added' });
+  return h('span', { class: 'tr-added', title: 'Powstał ' + b[0] + b[1] + ' o ' + b[2] }, h('span', {}, b[0], h('span', { class: 'yy' }, b[1].slice(0, 2)), b[1].slice(2)), h('span', { class: 'hh' }, b[2]));
 }
 const fmtMB = (b) => (b / 1048576).toFixed(b > 104857600 ? 0 : 1).replace('.', ',') + ' MB';
 const newId = () => 't' + K.hex(K.rand(5));
@@ -204,6 +206,7 @@ const S = {
   dl: { total: 0, done: 0, failed: 0, busy: false },
   settings: { accent: 'zloty', autoDl: true, autoUpload: true, volume: 0.8, tvWords: true },
   films: {},
+  born: {},
   canVolume: true, muted: false,
   covers: new Map(), colors: new Map(),
   lastRefresh: 0, refreshErr: null,
@@ -823,6 +826,7 @@ async function loadLocal() {
   if (t) S.token = t;
   await LY.init();
   S.films = (await DB.get('kv', 'films')) || {};
+  S.born = (await DB.get('kv', 'born')) || {};
 }
 async function loadCover(id) {
   const b = await getBlob('cover', id);
@@ -888,14 +892,14 @@ function mainColor(img) {
 // Biblioteka dla aplikacji na telewizorze: list = [{ m: utwór, k: klucze do jego plików }].
 async function tvLibrary(list) {
   const cols = (await DB.get('kv', 'tvcolors')) || {}, had = Object.keys(cols).length, l = {}, t = [];
-  list.sort((a, b) => String(b.m.added || '').localeCompare(String(a.m.added || '')));
+  list.sort((a, b) => byBorn(a.m, b.m));
   for (const { m, k } of list) {
     if (!cols[m.id]) {
       const img = new Image(); img.src = coverUrl(m.id);
       const c = await img.decode().then(() => mainColor(img)).catch(() => [90, 90, 90]), top = Math.max(...c, 1);
       cols[m.id] = '#' + c.map((x) => Math.round(Math.min(255, x * 150 / top)).toString(16).padStart(2, '0')).join('');
     }
-    t.push({ i: m.id, t: m.title, s: subOf(m), d: Math.round((m.duration || 0) * 10) / 10, k: k.a, c: k.c || '', col: cols[m.id], ad: String(m.added || '').slice(0, 19), ...(m.mime === 'audio/mpeg' ? { m: 'mp3' } : {}) });
+    t.push({ i: m.id, t: m.title, s: subOf(m), d: Math.round((m.duration || 0) * 10) / 10, k: k.a, c: k.c || '', col: cols[m.id], ad: String(bornAt(m)).slice(0, 19), po: ((b) => b ? [b[0] + b[1], b[2]] : null)(bornParts(m)), ...(m.mime === 'audio/mpeg' ? { m: 'mp3' } : {}) });
     const w = LY.has(m.id) && await DB.get('kv', 'l:' + m.id);
     if (w && w.l) l[m.id] = { l: w.l };
   }
@@ -994,6 +998,8 @@ async function syncTracks(idx) {
   }
   const films = Object.fromEntries(idx.tracks.filter((t) => t.v).map((t) => [t.id, t.v]));
   if (JSON.stringify(films) !== JSON.stringify(S.films)) { S.films = films; await DB.put('kv', films, 'films'); }
+  const born = Object.fromEntries(idx.tracks.filter((t) => t.p).map((t) => [t.id, t.p]));
+  if (JSON.stringify(born) !== JSON.stringify(S.born)) { S.born = born; await DB.put('kv', born, 'born'); }
   for (const t of idx.tracks) {
     if (!t.l) { if (LY.has(t.id)) await LY.drop(t.id); continue; }
     if (LY.ver(t.id) >= t.l) continue;
@@ -1459,7 +1465,7 @@ function renderAll() {
 }
 
 // ---------------------------------------------------------------- listy
-const libIds = () => [...S.tracks.values()].sort((a, b) => String(b.added || '').localeCompare(String(a.added || ''))).map((m) => m.id);
+const libIds = () => [...S.tracks.values()].sort(byBorn).map((m) => m.id);
 const localIds = () => libIds().filter((id) => S.tracks.get(id).source === 'local');
 const plIds = (pl) => pl.tracks.filter((id) => S.tracks.has(id));
 const playlists = () => [...S.pls.values()].filter((p) => !p.deleted).sort((a, b) => (b.created || 0) - (a.created || 0));
@@ -1647,7 +1653,7 @@ function viewList({ type, id, title, kind, ids, art, pl }) {
 function trackTable(ids, ctx, pl) {
   const edit = S.editPl && pl;
   return h('div', { class: 'tt' + (edit ? ' editing' : '') },
-    h('div', { class: 'tt-head' }, h('span', { class: 'tr-n' }, '#'), h('span', {}, 'Tytuł'), h('span', { class: 'tr-album' }, 'Album'), h('span', { class: 'tr-added' }, 'Dodano'), h('span', { class: 'tr-dur' }, ic('clock', 16)), h('span', {})),
+    h('div', { class: 'tt-head' }, h('span', { class: 'tr-n' }, '#'), h('span', {}, 'Tytuł'), h('span', { class: 'tr-album' }, 'Album'), h('span', { class: 'tr-added' }, 'Powstał'), h('span', { class: 'tr-dur' }, ic('clock', 16)), h('span', {})),
     h('ol', { class: 'tl' }, ids.map((id, i) => trackRow(id, i, ids, ctx, pl, edit))));
 }
 function subOf(m) { return m.artist || m.album || m.genre || (m.source === 'local' ? 'Plik z urządzenia' : ''); }
@@ -1661,7 +1667,7 @@ function trackRow(id, i, ids, ctx, pl, edit) {
       h('span', { class: 'tr-text' }, h('span', { class: 'tr-title' }, m.title),
         h('span', { class: 'tr-sub' }, S.cached.has(id) ? ic('dl', 14, 'dl-ic') : null, m.source === 'local' ? h('span', { class: 'badge' }, 'urządzenie') : null, subOf(m)))),
     h('span', { class: 'tr-album' }, m.album || ''),
-    h('span', { class: 'tr-added' }, fmtDate(m.added)),
+    bornCell(m),
     h('span', { class: 'tr-dur' }, fmt(m.duration)),
     edit
       ? h('span', { class: 'tr-edit' },
@@ -2431,7 +2437,7 @@ async function uploadTrack(id) {
     if (c) files.push({ path: `data/t/${id}.c`, data: c.data });
     files.push({ path: `data/s/${await K.shareName(code)}.s`, data: await K.sealShare(K.shareRec(id, meta, a.key, c && c.key), code) });
     const hh = K.hex((await K.sha256(bytes)).slice(0, 8));
-    await commitFiles(files, (idx) => { if (!idx.tracks.some((t) => t.id === id)) idx.tracks.push({ id, h: hh, added: m.added, u: meta.u }); return idx; }, 'Dodano utwór: ' + m.title.slice(0, 60));
+    await commitFiles(files, (idx) => { if (!idx.tracks.some((t) => t.id === id)) idx.tracks.push({ id, h: hh, added: m.added, u: meta.u, ...(m.born ? { p: m.born } : {}) }); return idx; }, 'Dodano utwór: ' + m.title.slice(0, 60));
     m.source = 'lib'; m.u = meta.u;
     await DB.put('meta', m);
     toast('„' + m.title + '” jest już na wszystkich urządzeniach.');
@@ -2465,7 +2471,7 @@ async function importFiles(files) {
       const meta = {
         id, title: tags.title || cleanName(f.name), artist: tags.artist || '', album: tags.album || '', genre: tags.genre || '',
         duration, mime, ext: (f.name.match(/\.([a-z0-9]+)$/i) || [, 'mp3'])[1].toLowerCase().replace('mp4', 'm4a'),
-        size: blob.size, cover: cover ? cover.type || 'image/jpeg' : null, added: new Date().toISOString(), u: Date.now(), source: 'local',
+        size: blob.size, cover: cover ? cover.type || 'image/jpeg' : null, added: new Date().toISOString(), born: K.bornOf(buf), u: Date.now(), source: 'local',
       };
       await putBlob('audio', id, blob);
       if (cover) { await putBlob('cover', id, cover); await loadCover(id); }

@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.5';
+  const WER = '1.6';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -480,8 +480,8 @@
     L.left.append(key === 'queue' ? art(cur() && cur().c, '', 120) : mosaic(ids), h('h1', {}, p.n), h('p', { class: 'info' }, key === 'queue' ? (PL.name ? 'Gra z: ' + PL.name : utw(PL.q.length)) : utw(ids.length) + ', ' + long(sum)), h('div', { class: 'acts' }, ...Q.btns));
     const src = key === 'queue' ? PL.q : ids.map((i) => byId.get(i));
     Q.rows = src.map((x, i) => {
-      const id = x.i, a = art('', '', 28), m = words(id);
-      const el = h('div', { class: 'tr' }, h('div', { class: 'n' }, String(i + 1)), a, h('div', { class: 'm' }, h('p', { class: 't cut' }, x.t), h('p', { class: 's cut' }, x.s || '')), m && h('div', { class: 'mic' }, ic('mic', 28)), h('div', { class: 'd' }, mmss(x.d)));
+      const id = x.i, a = art('', '', 28), m = words(id), po = x.po || (byId.get(id) || {}).po;
+      const el = h('div', { class: 'tr' }, h('div', { class: 'n' }, String(i + 1)), a, h('div', { class: 'm' }, h('p', { class: 't cut' }, x.t), h('p', { class: 's cut' }, x.s || '')), m && h('div', { class: 'mic' }, ic('mic', 28)), po && h('div', { class: 'po' }, h('p', {}, po[0]), h('p', {}, po[1])), h('div', { class: 'd' }, mmss(x.d)));
       L.rows.append(el);
       return { el, id, n: x.n, draw: () => pic(a, key === 'queue' ? x.c : cover(x)) };
     });

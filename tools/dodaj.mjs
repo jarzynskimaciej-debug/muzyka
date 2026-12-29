@@ -103,7 +103,8 @@ try {
   const code = await K.shareCode(a.key);
   mkdirSync(join(ROOT, 'data/s'), { recursive: true });
   writeFileSync(join(ROOT, `data/s/${await K.shareName(code)}.s`), await K.sealShare(K.shareRec(id, meta, a.key, c && c.key), code));
-  idx.tracks.push({ id, h, added: meta.added, u: meta.u });
+  const p = opt.born || K.bornOf(new Uint8Array(readFileSync(src))) || opt.added;   // kiedy utwór powstał (podpis w pliku z Gemini)
+  idx.tracks.push({ id, h, added: meta.added, u: meta.u, ...(p ? { p } : {}) });
   writeFileSync(idxPath, JSON.stringify(idx, null, 1) + '\n');
   if (opt.playlist) await queueAdd(opt.playlist, [id]);
   console.log(JSON.stringify({ id, title: meta.title, album: meta.album, genre: meta.genre, duration: meta.duration, mime, audioKB: Math.round(audio.length / 1024), cover: !!coverPath, playlist: opt.playlist || null }));

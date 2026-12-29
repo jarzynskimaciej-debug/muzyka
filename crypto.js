@@ -150,5 +150,16 @@ export async function openWithKey(buf, key) {
   return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: u.slice(69, 81) }, k, u.subarray(81)));
 }
 
+// Kiedy utwór powstał: pliki z Gemini mają podpis C2PA ze znacznikiem czasu (TSTInfo → genTime). Brak podpisu = null.
+export function bornOf(u8) {
+  const O = [6, 11, 42, 134, 72, 134, 247, 13, 1, 9, 16, 1, 4], n = Math.min(u8.length, 3e6);
+  for (let i = u8.indexOf(6); i >= 0 && i < n - 200; i = u8.indexOf(6, i + 1)) {
+    let k = 1; while (k < 13 && u8[i + k] === O[k]) k++;
+    if (k < 13) continue;
+    const m = td.decode(u8.subarray(i + 13, i + 400)).match(/(20\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(?:\.\d+)?Z/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`;
+  }
+  return null;
+}
 export const sealJSON = (obj, pub) => seal(te.encode(JSON.stringify(obj)), pub);
 export const openJSON = async (buf, key, pub) => JSON.parse(td.decode(await open(buf, key, pub)));
