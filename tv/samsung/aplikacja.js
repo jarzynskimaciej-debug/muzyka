@@ -569,7 +569,7 @@
   // Strażnik: przy graniu z pamięci ten telewizor nie zgłasza końca utworu (staje ułamek sekundy przed końcem). Gdy czas stoi, idziemy dalej sami.
   let stoi = 0, bylo = -1;
   setInterval(() => {
-    if (PL.state !== 'PLAYING' || au.paused || want) { stoi = 0; bylo = -1; return; }
+    if (PL.state !== 'PLAYING' || want) { stoi = 0; bylo = -1; return; }
     const t = au.currentTime, d = dur(); if (Math.abs(t - bylo) > .01) { bylo = t; stoi = 0; return; }
     stoi++;
     if (d && t > d - 1.2 && stoi >= 2) { stoi = 0; bylo = -1; Z.konce = (Z.konce || 0) + 1; step(1, true); }
