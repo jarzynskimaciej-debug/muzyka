@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.7.3';
-import { createTV, castable } from './tv.js?v=1.7.3';
-import { createLyrics } from './teksty.js?v=1.7.3';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.3';
+import * as K from './crypto.js?v=1.7.4';
+import { createTV, castable } from './tv.js?v=1.7.4';
+import { createLyrics } from './teksty.js?v=1.7.4';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.4';
 
-const VERSION = '1.7.3';
+const VERSION = '1.7.4';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -617,6 +617,8 @@ async function boot() {
     RZ.setVisible(document.visibilityState === 'visible' && S.settings.razem !== false);
     if (document.visibilityState === 'visible' && S.priv && !S.pendingCode && Date.now() - S.lastRefresh > 90000) refresh();
   });
+  // Okno otwarte cały wieczór też ma dostać nowe utwory (dawniej dopiero po powrocie do niego).
+  setInterval(() => { if (navigator.onLine && S.priv && !S.pendingCode && Date.now() - S.lastRefresh > 170000) refresh(); }, 60000);
   addEventListener('popstate', onPop);
   addEventListener('hashchange', () => { if (S.priv && !S.pendingCode) route(); });
 
