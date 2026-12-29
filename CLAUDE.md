@@ -55,6 +55,7 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 ### Seria nowych utworów (od 29.12.2026)
 - Zlecenia lecą same: karta gemini.google.com/sharing z `window.__C` otwiera okno wątku i wysyła po kolei polecenia z `localStorage.fbc50` (licznik `fbc50n`), przed każdym przeładowuje wątek, ok. 75 s na utwór. Na /sharing nie klikać „Usuń wszystkie linki”.
 - Pobieranie: w karcie z wątkiem przewinąć na górę, aż wczytają się starsze utwory, wstrzyknąć przycisk `#fbcP` „POBIERZ” i klikać go prawdziwą myszą co 8 s; sam otwiera menu ↓ → „Wideo” przy następnym niepobranym utworze (`fbcPobrane`). Kolejność plików na Pulpicie = kolejność w `__plog`.
+- 29.12.2026: nagrane 50, dodane 49 (34 „Romantyczne”, 15 „Swoboda”), „Waiting for Morning” odrzucony, bo Gemini dodał smyczki. Po ok. 50 utworach Gemini samo przełącza model na Helium; ręcznie da się wrócić na Neon. Oryginały: Dysk Google `_Muzyka/_Gemini_2026_Grudzien`.
 - Obróbka: `/home/claude/work/fale`: `kolejka.txt` → `rozdziel.py` (w tle) → `nowe.py` (`przytnij.py` ścisza instrument gościnny do 30%, kontrola smyczków, biblioteka, playlista, fale, commit). Gemini nie trzyma się proporcji (33–74% saksofonu), więc przycinanie jest konieczne.
 
 ## Link do jednego utworu (od 1.2.0, 24.12.2026)
