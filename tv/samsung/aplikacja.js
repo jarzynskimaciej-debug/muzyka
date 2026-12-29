@@ -663,10 +663,10 @@
   useLib(mem.get('bib'));
   const old = mem.get('stan');
   if (lib && old && old.q && old.q.length) { PL.q = old.q.map(mk).filter(Boolean); PL.i = Math.max(0, Math.min(old.i, PL.q.length - 1)); PL.rep = old.rep || 'REPEAT_ALL'; PL.mix = !!old.mix; PL.name = old.name || ''; PL.key = old.key || ''; if (PL.q.length) PL.state = 'PAUSED'; }
-  document.body.append(root); Z.start().then(() => { Z.sprzataj(); if (PL.state === 'PAUSED') Z.t = setTimeout(Z.dalej, 4000); });
+  document.body.append(root); const zPamieci = Z.start(); zPamieci.then(() => { Z.sprzataj(); if (PL.state === 'PAUSED') Z.t = setTimeout(Z.dalej, 4000); });
   const st = document.getElementById('start'); if (st) st.remove();
   render(true); if (cur()) changed(false);
-  const wr = mem.get('wroc'); if (wr) { mem.put('wroc', null); if (cur() && Date.now() - wr.at < 60000) { load(wr.t, wr.gra); show('now'); if (wr.noc) night(true); } }
+  const wr = mem.get('wroc'); if (wr) { mem.put('wroc', null); if (cur() && Date.now() - wr.at < 60000) { const dalej = () => { load(wr.t, wr.gra); show('now'); if (wr.noc) night(true); }; Promise.race([zPamieci, new Promise((ok) => setTimeout(ok, 700))]).then(dalej); } }
   connect();
   window.__fbc = { WER, PL, key, order, hello, get view() { return view; }, get zone() { return zone; }, get lib() { return lib; } };
 })();
