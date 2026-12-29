@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.7.6';
-import { createTV, castable } from './tv.js?v=1.7.6';
-import { createLyrics } from './teksty.js?v=1.7.6';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.6';
+import * as K from './crypto.js?v=1.8.0';
+import { createTV, castable } from './tv.js?v=1.8.0';
+import { createLyrics } from './teksty.js?v=1.8.0';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.0';
 
-const VERSION = '1.7.6';
+const VERSION = '1.8.0';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -207,6 +207,7 @@ const S = {
   settings: { accent: 'zloty', autoDl: true, autoUpload: true, volume: 0.8, tvWords: true },
   films: {},
   born: {},
+  fale: {},
   canVolume: true, muted: false,
   covers: new Map(), colors: new Map(),
   lastRefresh: 0, refreshErr: null,
@@ -827,6 +828,7 @@ async function loadLocal() {
   await LY.init();
   S.films = (await DB.get('kv', 'films')) || {};
   S.born = (await DB.get('kv', 'born')) || {};
+  S.fale = (await DB.get('kv', 'fale')) || {};
 }
 async function loadCover(id) {
   const b = await getBlob('cover', id);
@@ -900,6 +902,7 @@ async function tvLibrary(list) {
       cols[m.id] = '#' + c.map((x) => Math.round(Math.min(255, x * 150 / top)).toString(16).padStart(2, '0')).join('');
     }
     t.push({ i: m.id, t: m.title, s: subOf(m), d: Math.round((m.duration || 0) * 10) / 10, k: k.a, c: k.c || '', col: cols[m.id], ad: String(bornAt(m)).slice(0, 19), po: ((b) => b ? [b[0] + b[1], b[2]] : null)(bornParts(m)), ...(m.mime === 'audio/mpeg' ? { m: 'mp3' } : {}) });
+    const fa = S.fale[m.id] && await DB.get('kv', 'f:' + m.id); if (fa && fa.k) Object.assign(t[t.length - 1], { f: fa.k, fv: fa.v });
     const w = LY.has(m.id) && await DB.get('kv', 'l:' + m.id);
     if (w && w.l) l[m.id] = { l: w.l };
   }
@@ -1000,6 +1003,9 @@ async function syncTracks(idx) {
   if (JSON.stringify(films) !== JSON.stringify(S.films)) { S.films = films; await DB.put('kv', films, 'films'); }
   const born = Object.fromEntries(idx.tracks.filter((t) => t.p).map((t) => [t.id, t.p]));
   if (JSON.stringify(born) !== JSON.stringify(S.born)) { S.born = born; await DB.put('kv', born, 'born'); }
+  const fale = Object.fromEntries(idx.tracks.filter((t) => t.f).map((t) => [t.id, t.f]));
+  if (JSON.stringify(fale) !== JSON.stringify(S.fale)) { S.fale = fale; await DB.put('kv', fale, 'fale'); faDla = '-'; }
+  FL.pobierz();
   for (const t of idx.tracks) {
     if (!t.l) { if (LY.has(t.id)) await LY.drop(t.id); continue; }
     if (LY.ver(t.id) >= t.l) continue;
@@ -1096,7 +1102,7 @@ async function pushPlaylists(remote) {
 }
 
 async function forgetTrack(id) {
-  await DB.del('meta', id); await DB.del('audio', id); await DB.del('cover', id); await LY.drop(id);
+  await DB.del('meta', id); await DB.del('audio', id); await DB.del('cover', id); await DB.del('kv', 'f:' + id); await LY.drop(id);
   S.tracks.delete(id); S.cached.delete(id);
   const u = S.covers.get(id);
   if (u && !u.startsWith('data:')) URL.revokeObjectURL(u);
@@ -1743,6 +1749,8 @@ function viewSettings() {
       h('div', { class: 'row-btns' },
         h('button', { class: 'pill ghost sm', onclick: () => { queueDownloads(); toast('Sprawdzam, czy wszystko jest pobrane…'); } }, 'Pobierz brakujące'),
         h('button', { class: 'pill ghost sm', onclick: clearDownloads }, 'Usuń pobrane z tego urządzenia'))),
+    section('Fale muzyczne',
+      toggleRow('Pokazuj fale na dole odtwarzacza', 'Złota fala to główna melodia, struny to gitara.', S.settings.fale !== false, (v) => { S.settings.fale = v; saveSettings(); faDla = '-'; })),
     appWin() ? section('Pasek zadań',
       toggleRow('Przesuwaj tytuł piosenki', 'Napis na pasku idzie w lewo, gdy muzyka gra.', S.settings.titleMove !== false, (v) => { S.settings.titleMove = v; saveSettings(); renderTitle(isPlaying()); })) : null,
     section('Kolor akcentu',
@@ -1802,6 +1810,7 @@ function buildBar() {
       h('button', { class: 'iconbtn q-btn', 'aria-label': 'Kolejka', title: 'Kolejka', onclick: openQueue }, ic('queue', 20)),
       S.canVolume ? volumeCtl() : h('span', { class: 'muted small' }, ''),
       h('button', { class: 'iconbtn mini-pp js-pp', 'aria-label': 'Odtwórz', onclick: (e) => { e.stopPropagation(); toggle(); } }, ic('play', 26))),
+    h('canvas', { class: 'fala fala-pasek', 'aria-hidden': 'true' }),
     h('div', { class: 'line js-line', 'aria-hidden': 'true' }));
   renderBar();
 }
@@ -1935,6 +1944,54 @@ function renderPlayState() {
     // odśwież ikonki szybkich kafelków
   }
 }
+// ---------------------------------------------------------------- fale muzyczne (fale.js): złota = melodia, struny = gitara
+// Dane są policzone wcześniej (data/t/<id>.f), więc fale idą równo z muzyką także wtedy, gdy gra telewizor.
+const FL = {
+  mem: new Map(), trwa: false,
+  async get(id) {
+    const v = S.fale[id]; if (!v) return null;
+    let r = FL.mem.get(id); if (r && r.v === v) return r;
+    r = await DB.get('kv', 'f:' + id);
+    if (!r || r.v !== v) {
+      const enc = await readData(`t/${id}.f`, { fresh: !!r }); if (!enc) return null;
+      r = { v, b: await K.open(enc, S.priv, S.pub), k: K.toB64u(await K.contentKey(enc, S.priv, S.pub)) };
+      await DB.put('kv', r, 'f:' + id);
+    }
+    FL.mem.set(id, r); if (FL.mem.size > 4) FL.mem.delete(FL.mem.keys().next().value);
+    return r;
+  },
+  async pobierz() {   // w tle, żeby fale były też bez internetu i na telewizorze
+    if (FL.trwa) return; FL.trwa = true; let nowe = 0;
+    try { for (const id of Object.keys(S.fale)) { const r = await DB.get('kv', 'f:' + id); if (r && r.v === S.fale[id]) continue; if (await FL.get(id)) nowe++; } } catch (e) { console.warn('fale', e); }
+    FL.trwa = false; if (nowe && TV.own) tvLibSoon();
+  },
+};
+const FW = new WeakMap();
+let faDane = null, faDla = '-', faKiedy = 0, faStan = '';
+async function falaDane() {
+  const id = curId; faDla = id; faDane = null;
+  const r = id && S.settings.fale !== false ? await FL.get(id).catch(() => null) : null;
+  if (faDla !== id) return;
+  faDane = r && r.b; faStan = ''; document.body.classList.toggle('z-fala', !!faDane);
+}
+function falaKlatka(ts) {
+  requestAnimationFrame(falaKlatka);
+  if (ts - faKiedy < 21 || !window.Fale) return;
+  faKiedy = ts;
+  if (faDla !== curId) falaDane();
+  if (!faDane) return;
+  const gra = isPlaying(), t = lyTime(), stan = gra ? '' : t.toFixed(2) + '|' + innerWidth + '|' + innerHeight + '|' + $('#full').hidden;
+  if (!gra && stan === faStan) return;
+  faStan = stan;
+  for (const cv of $$('canvas.fala')) {
+    const w = cv.clientWidth, hh = cv.clientHeight; if (!w || !hh) { if (!gra) faStan = ''; continue; }
+    let f = FW.get(cv); if (!f) FW.set(cv, f = window.Fale(cv, { pasek: cv.classList.contains('fala-pasek') }));
+    if (f.src !== faDane) { f.dane(faDane); f.src = faDane; }
+    if (f.w !== w || f.h !== hh) { f.w = w; f.h = hh; f.rozmiar(w, hh, Math.min(2, window.devicePixelRatio || 1)); }
+    f.moc = gra ? 1 : .5; f.rysuj(t);
+  }
+}
+requestAnimationFrame(falaKlatka);
 function renderNow() { renderBar(); renderFull(); LY.render(); if (EK) EK.render(); }
 
 // ---------------------------------------------------------------- pełny ekran odtwarzacza
@@ -1967,6 +2024,7 @@ function renderFull() {
       h('div', { class: 'full-ctx' }, h('span', {}, S.ctx && S.ctx.type === 'pl' ? 'Odtwarzanie z playlisty' : 'Odtwarzanie z biblioteki'), h('b', {}, (S.ctx && S.ctx.name) || 'Wszystkie utwory')),
       h('button', { class: 'iconbtn', 'aria-label': 'Więcej opcji', onclick: () => openTrackMenu(m.id, S.ctx) }, ic('more', 26))),
     h('div', { class: 'full-art' }, h('img', { src: coverUrl(m.id), alt: '' })),
+    h('canvas', { class: 'fala fala-pelna', 'aria-hidden': 'true' }),
     h('div', { class: 'full-meta' },
       h('div', {}, h('h2', { class: 'full-title' }, m.title), h('p', { class: 'full-sub' }, subOf(m))),
       S.cached.has(m.id) ? h('span', { class: 'full-dl', title: 'Na urządzeniu' }, ic('dl', 22, 'acc')) : null,
@@ -2051,6 +2109,7 @@ function tvSheet() {
     TV.own ? act('tv', 'Pokaż Muzykę na telewizorze', () => { TV.send({ t: 'przywolaj' }); closeSheet(); }) : null,
     TV.own && TV.saved && TV.saved[1] ? h('p', { class: 'sheet-note' }, TV.saved[0] >= TV.saved[1] ? 'Cała muzyka jest zapisana na telewizorze.' : 'Na telewizorze zapisano ' + TV.saved[0] + ' z ' + TV.saved[1] + ' utworów. Reszta pobiera się sama w czasie grania.') : null,
     TV.own ? toggleRow('Tryb nocny na telewizorze', 'Czarny ekran, widać tylko tekst piosenki.', TV.night, (v) => { TV.night = v; TV.send({ t: 'noc', on: v }); }) : null,
+    TV.own && TV.waves != null ? toggleRow('Fale na telewizorze', 'Złota fala to melodia, struny to gitara.', TV.waves, (v) => { TV.waves = v; TV.send({ t: 'fale', on: v }); }) : null,
     S.films[curId] && !TV.own ? toggleRow('Teksty na telewizorze', 'Na ekranie widać słowa piosenki.', S.settings.tvWords !== false, (v) => {
       S.settings.tvWords = v; saveSettings();
       if (TV.on && TV.hasMedia()) TV.load({ at: lyTime(), autoplay: TV.playing });
@@ -2390,6 +2449,7 @@ function deleteTrack(id) {
           if (m.cover) files.push({ path: `data/t/${id}.c` });
           if (LY.has(id)) files.push({ path: `data/t/${id}.l` });
           if (S.films[id]) files.push({ path: `data/t/${id}.v` });
+          if (S.fale[id]) files.push({ path: `data/t/${id}.f` });
           const s = await shareInfo(id).catch(() => null);
           if (s && (await fetch(dataUrl(s.path), { method: 'HEAD', cache: 'no-store' })).ok) files.push({ path: 'data/' + s.path });
           await commitFiles(files, (idx) => { idx.tracks = idx.tracks.filter((t) => t.id !== id); return idx; }, 'Usunięto utwór');

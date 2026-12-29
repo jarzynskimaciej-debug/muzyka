@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.8';
+  const WER = '1.9';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -280,7 +280,7 @@
     if (full) { const a = Math.max(0, Math.min(PL.i - 10, PL.q.length - 60)); o.items = PL.q.slice(a, a + 60).map(one); }
     return o;
   };
-  const hello = () => ({ t: 'stan', on: true, laczy: false, tv: WER, bib: lib ? lib.v : '', noc, zapis: [ile(), lib ? lib.t.length : 0], level: VOL.level, muted: VOL.muted, fixed: VOL.fixed, media: media(true) || undefined });
+  const hello = () => ({ t: 'stan', on: true, laczy: false, tv: WER, bib: lib ? lib.v : '', noc, fale: !F.nie, zapis: [ile(), lib ? lib.t.length : 0], level: VOL.level, muted: VOL.muted, fixed: VOL.fixed, media: media(true) || undefined });
   const state = () => send({ t: 'glos', level: VOL.level, muted: VOL.muted, fixed: VOL.fixed });
   function connect() {
     let s; try { s = ws = new WebSocket(KANAL); } catch (e) { return void setTimeout(connect, 5000); }
@@ -296,8 +296,9 @@
     if (d.t === 'czesc' || d.t === 'stan') return send(hello(), from);
     if (d.t === 'puls') return send({ t: 'puls' }, from);
     if (d.t === 'noc') return night(!!d.on);
+    if (d.t === 'fale') { F.nie = !d.on; mem.put('bezFal', F.nie); F.id = null; return send(hello()); }
     if (d.t === 'diag') {
-      const w = (e) => send({ t: 'diag', wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, konce: Z.konce || 0, robi: Z.robi, urls: Z.urls.size, miejsce: e && [e.usage, e.quota] }, from);
+      const w = (e) => send({ t: 'diag', wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, konce: Z.konce || 0, robi: Z.robi, urls: Z.urls.size, fale: { jest: !!F.dane, lib: !!window.Fale, ms: F.ms && +F.ms.toFixed(1), kl: F.kl, blad: F.blad, z: lib ? lib.t.filter((x) => x.f).length : 0 }, miejsce: e && [e.usage, e.quota] }, from);
       return navigator.storage && navigator.storage.estimate ? void navigator.storage.estimate().then(w, () => w()) : w();
     }
     if (d.t === 'odswiez') { mem.put('wroc', { t: pos(), gra: PL.state === 'PLAYING' || PL.state === 'BUFFERING', noc, at: Date.now() }); return location.reload(); }   // nowa wersja ekranu bez zamykania Muzyki
@@ -315,6 +316,7 @@
       const first = !lib; useLib(l); mem.put('bib', l); Z.sprzataj(); clearTimeout(Z.t); Z.t = setTimeout(Z.dalej, 3000);
       for (const x of PL.q) { const y = byId.get(x.i); if (y) { x.s = y.s || ''; x.c = cover(y); x.col = y.col; x.d = y.d || x.d; } }   // kolejka mogła przyjść przed biblioteką
       const p = PL.name && lib.p.find((y) => y.n === PL.name); if (p) PL.key = p.i; else if (PL.name === 'Wszystkie utwory') PL.key = 'all';
+      if (!F.dane) F.id = null;
       shown = 0; render(first); changed();
       return send({ t: 'maBib', b: d.v }, from);
     }
@@ -386,10 +388,10 @@
   const N = {
     from: h('p', { class: 'from cut' }), art: art('', 'main', 160), h1: h('h1'), al: h('p', { class: 'al cut' }), nx: h('p', { class: 'nx cut' }), ly: h('div'),
     c: h('span', { class: 'c' }), d: h('span', { class: 'd' }), fill: h('i'), knob: h('span', { class: 'k' }), thin: h('i'),
-    mix: btn('shuffle', 42), prev: btn('prev', 52), play: btn('play', 58, 'big'), next: btn('next', 52), rep: btn('repeat', 42), words: btn('mic', 42), moon: btn('moon', 42), night: h('div', { class: 'nocT' }, h('p'), h('p')), queue: btn('queue', 42),
+    mix: btn('shuffle', 42), prev: btn('prev', 52), play: btn('play', 58, 'big'), next: btn('next', 52), rep: btn('repeat', 42), words: btn('mic', 42), moon: btn('moon', 42), night: h('div', { class: 'nocT' }, h('p'), h('p')), queue: btn('queue', 42), fale: h('canvas', { class: 'fale' }),
   };
   N.prog = h('div', { class: 'prog' }, N.c, h('div', { class: 'b' }, N.fill), N.knob, N.d);
-  const now = h('div', { id: 'now', class: 'view' }, ...nowT.l, N.from, N.art, h('div', { class: 'txt' }, N.h1, N.al, N.nx), h('div', { class: 'ly' }, N.ly), N.night,
+  const now = h('div', { id: 'now', class: 'view' }, ...nowT.l, N.from, N.art, h('div', { class: 'txt' }, N.h1, N.al, N.nx), h('div', { class: 'ly' }, N.ly), N.night, N.fale,
     h('div', { class: 'ctl' }, N.prog, h('div', { class: 'bs' }, N.mix, N.prev, N.play, N.next, N.rep, h('div', { class: 'side' }, N.words, N.moon, N.queue))), h('div', { class: 'thin' }, N.thin));
   // ---- pasek i komunikaty
   const B = { art: art('', '', 40), t: h('p', { class: 't cut' }), s: h('p', { class: 's cut' }), p: h('i'), ic: h('div', {}, ic('pause', 44)) };
@@ -565,6 +567,53 @@
     x.w.forEach((y, k) => { const on = y[0] <= t + .05; if (x.s[k].__on !== on) { x.s[k].__on = on; cls(x.s[k], 'y', on); } });
   }
 
+  // ---------------------------------------------------------------- fale muzyczne
+  // Rysuje je fale.js ze strony; dane (ok. 18 KB na utwór) leżą zaszyfrowane obok muzyki, a klucz jest w bibliotece.
+  const F = { nie: !!mem.get('bezFal'), id: null, dane: null, rys: null, mem: new Map(), ms: 0, kl: 0, blad: '', st: '' };
+  (function () { const s = document.createElement('script'); s.src = (window.__STRONA || 'https://muzyka.fbcontrol.pl/') + 'fale.js?v=' + WER; s.onload = () => { F.id = null; }; s.onerror = () => { F.blad = 'fale.js'; }; document.head.append(s); })();
+  // AES-256 w trybie licznikowym (dane z AES-GCM), bo strona w telewizorze nie zawsze ma crypto.subtle
+  const aes = (() => {
+    const S = new Uint8Array(256); let p = 1, q = 1;
+    do { p = (p ^ (p << 1) ^ (p & 128 ? 27 : 0)) & 255; q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255; if (q & 128) q ^= 9; S[p] = (q ^ (q << 1 | q >> 7) ^ (q << 2 | q >> 6) ^ (q << 3 | q >> 5) ^ (q << 4 | q >> 4) ^ 99) & 255; } while (p !== 1);
+    S[0] = 99; const x2 = (a) => ((a << 1) ^ (a & 128 ? 27 : 0)) & 255;
+    return (key, iv, ct) => {
+      const w = new Uint8Array(240); w.set(key); let rc = 1;
+      for (let i = 32; i < 240; i += 4) { let t = [w[i - 4], w[i - 3], w[i - 2], w[i - 1]]; if (i % 32 === 0) { t = [S[t[1]] ^ rc, S[t[2]], S[t[3]], S[t[0]]]; rc = x2(rc); } else if (i % 32 === 16) t = t.map((v) => S[v]); for (let k = 0; k < 4; k++) w[i + k] = w[i - 32 + k] ^ t[k]; }
+      const out = new Uint8Array(ct.length), s = new Uint8Array(16), t = new Uint8Array(16);
+      for (let b = 0, c = 2; b < ct.length; b += 16, c++) {
+        s.set(iv); s[12] = c >>> 24; s[13] = c >>> 16; s[14] = c >>> 8; s[15] = c; for (let k = 0; k < 16; k++) s[k] ^= w[k];
+        for (let r = 1; r < 15; r++) {
+          for (let k = 0; k < 16; k++) t[k] = S[s[(k + 4 * (k % 4)) % 16]];
+          for (let k = 0; k < 16; k += 4) { const a = t[k], d = t[k + 1], e = t[k + 2], f = t[k + 3], m = a ^ d ^ e ^ f; if (r < 14) { s[k] = a ^ m ^ x2(a ^ d); s[k + 1] = d ^ m ^ x2(d ^ e); s[k + 2] = e ^ m ^ x2(e ^ f); s[k + 3] = f ^ m ^ x2(f ^ a); } else { s[k] = a; s[k + 1] = d; s[k + 2] = e; s[k + 3] = f; } }
+          for (let k = 0; k < 16; k++) s[k] ^= w[r * 16 + k];
+        }
+        for (let k = 0; k < 16 && b + k < ct.length; k++) out[b + k] = ct[b + k] ^ s[k];
+      }
+      return out;
+    };
+  })();
+  const zB64 = (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  function faleDla(id) {
+    F.id = id; F.dane = null; cls(now, 'zfala', false);
+    const x = byId.get(id); if (F.nie || !x || !x.f || !window.Fale) return;
+    const daj = (b) => { F.mem.set(id, b); if (F.mem.size > 6) F.mem.delete(F.mem.keys().next().value); if (F.id !== id) return; F.dane = b; F.st = ''; if (!F.rys) F.rys = window.Fale(N.fale, {}); F.rys.dane(b); cls(now, 'zfala', true); };
+    if (F.mem.has(id)) return daj(F.mem.get(id));
+    const r = new XMLHttpRequest(); r.open('GET', (window.__STRONA || 'https://muzyka.fbcontrol.pl/') + 'data/t/' + id + '.f?v=' + x.fv); r.responseType = 'arraybuffer'; r.timeout = 20000;
+    r.onload = () => { try { const u = new Uint8Array(r.response), b = aes(zB64(x.f), u.subarray(69, 81), u.subarray(81, u.length - 16)); if (b[0] !== 70 || b[1] !== 65) throw new Error('klucz'); daj(b); } catch (e) { F.blad = String(e); } };
+    r.onerror = r.ontimeout = () => { F.blad = 'sieć'; setTimeout(() => { if (F.id === id && !F.dane) F.id = null; }, 15000); }; r.send();
+  }
+  let faP = 0;
+  function rysujFale(ts) {
+    const c = cur(); if (view !== 'now' || !c) return;
+    if (F.id !== c.i) faleDla(c.i);
+    if (!F.dane) return;
+    const gra = PL.state === 'PLAYING' && !want, st = noc ? 'noc' : now.classList.contains('slowa') ? 'slowa' : 'dzien';
+    if (ts - faP < (noc ? 45 : 30)) return; faP = ts;
+    if (F.st !== st) { F.st = st; F.rys.noc = noc; F.rys.mel = noc ? '255,190,120' : '232,190,96'; F.rys.str = noc ? '255,214,170' : '160,212,240'; F.rys.rozmiar(noc ? 1400 : 1920, noc ? 230 : st === 'slowa' ? 220 : 330, 1); F.g = null; }
+    if (!gra && F.g === false) return; F.g = gra;
+    const a = performance.now(); F.rys.moc = gra ? 1 : .5; F.rys.rysuj(pos()); F.ms = F.ms * .95 + (performance.now() - a) * .05; F.kl++;
+  }
+
   // ---------------------------------------------------------------- zegar
   function tick() {
     const d = dur(), t = pos(), f = d ? Math.min(1, t / d) : 0, x = 'scaleX(' + f.toFixed(4) + ')';
@@ -582,7 +631,7 @@
     else if (stoi === 12) { if (str) str.karm(); }
     else if (stoi >= 24) { stoi = 0; bylo = -1; Z.blad = 'stanęło w ' + t.toFixed(1) + ' z ' + d.toFixed(1); broken(); }
   }, 250);
-  (function frame() { if (view === 'now' && W.l.length && PL.state === 'PLAYING') drawWords(pos()); requestAnimationFrame(frame); })();
+  (function frame(ts) { if (view === 'now' && W.l.length && PL.state === 'PLAYING') drawWords(pos()); try { rysujFale(ts || 0); } catch (e) { F.blad = String(e); F.nie = true; F.dane = null; } requestAnimationFrame(frame); })();
   setInterval(() => { if (PL.state === 'PLAYING') send({ t: 'media', s: media(false) }); }, 10000);
   setInterval(() => { if (PL.state === 'PLAYING' && view !== 'now' && askAt < 0 && Date.now() - lastKey > (noc ? 15000 : 60000)) show('now'); }, 5000);   // jak w Spotify: po chwili wraca ekran utworu
 

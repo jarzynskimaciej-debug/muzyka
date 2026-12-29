@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.7.6';
-import { createMost } from './most.js?v=1.7.6';
+import * as K from './crypto.js?v=1.8.0';
+import { createMost } from './most.js?v=1.8.0';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -15,7 +15,7 @@ export const castable = () => 'PresentationRequest' in window && !(window.chrome
 // app: { film(id) → wersja filmu albo 0, S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(), onError(),
 //        onEnd({name, time, at, playing, idle, user}) }
 export function createTV(app) {
-  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false, own: false, night: false, saved: null };
+  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false, own: false, waves: null, night: false, saved: null };
   let fast = false, lastQ = '';       // fast: na telewizorze jest własna aplikacja od 1.2, która zna bibliotekę — wystarczą identyfikatory
   const S = app.S;
   let ctx = null, player = null, ctl = null;
@@ -320,6 +320,7 @@ export function createTV(app) {
     if (o.t === 'zapis') { tv.saved = [o.n, o.z]; return; }
     if (o.zapis) tv.saved = o.zapis;
     if ('noc' in o) tv.night = !!o.noc;
+    if ('fale' in o) tv.waves = !!o.fale;
     tv.own = !!(o.on && o.tv); fast = tv.own && parseFloat(o.tv) >= 1.2;
     if (!tv.own) lastQ = '';
     if (tv.own && !o.laczy && 'bib' in o) { libV = o.bib || ''; clearTimeout(own.t); own.t = setTimeout(tv.sendLibrary, libV ? 6000 : 0); }      // sterowanie ma pierwszeństwo przed odświeżaniem biblioteki

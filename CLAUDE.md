@@ -48,7 +48,7 @@ Co mu się podobało: wesołe historyjki z puentą (karp w wannie), rymy płynne
 pisać w stylu „bardzo mało instrumentów: tylko X i Y; bez basu, bez perkusji, bez syntezatorów; to nie jest ballada” (24.12.2026). Każda następna ma być inna, nie to samo w kółko.
 Wszystkie utwory robić w JEDNYM wątku Gemini (nie zakładać nowych): https://gemini.google.com/app/7fd0538db40e6f92, poziom myślenia „Podstawowy”.
 Spokojna muzyka instrumentalna ma swój istniejący wątek „Nocny Duet Instrumentalny”: https://gemini.google.com/app/0b67f08275ac388a (model Neon, Standardowa, Instrumentalna). **NIGDY skrzypiec** („nigdy więcej skrzypiec w Gemini w moich playlistach”, 29.12.2026) — w każdym poleceniu pisać „żadnych skrzypiec ani innych smyczków” i po pobraniu sprawdzić. Maciej lubi czystą gitarę elektryczną
-i saksofon, bez perkusji, i „Zmieniaj melodie, stanowcza prośba!” — w każdym poleceniu inne instrumenty prowadzące, metrum i opis melodii (28–29.12.2026: 26 utworów; pięć „gitara elektryczna + saksofon” jest w playliście „Romantyczne”). „Improwizuj trochę z linią melodyczną” (28.12.2026) — dopisywać, że melodia jest improwizowana, rozwija się i nie powtarza motywu.
+i saksofon, bez perkusji, i „Zmieniaj melodie, stanowcza prośba!” — w każdym poleceniu inne instrumenty prowadzące, metrum i opis melodii (28–29.12.2026). „Improwizuj trochę z linią melodyczną” (28.12.2026) — dopisywać, że melodia jest improwizowana, rozwija się i nie powtarza motywu.
 Tonację Gemini ignoruje, prawie wszystko robi w Des-dur. Gitarę potrafi pominąć, gdy obok jest harfa — sprawdzać po pobraniu. Przed wysłaniem sprawdzić, czy model to nadal Neon „Podstawowy” (28.12.2026 w trakcie przeskoczył na Helium).
 Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie ze skryptu Chrome blokuje po pierwszym pliku); otwierają się przy tym puste karty `blob:`, zamknąć je.
 
@@ -67,6 +67,14 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - Telewizor: domyślny odbiornik Google nie pokaże własnej strony, więc dostaje film mp4 (1080p30, logo i „FBControl Player”, okładka, tekst). Obraz robi `wideo.py` + `klatki.c`, plik `.v` pakuje `tools/film.mjs`
   (sam obraz i nagłówek; dźwięk serwer dokłada z `.a`). Utwory bez tekstu mają obraz z okładką. Wyłącznik: arkusz telewizora → „Teksty na telewizorze”. Gdy telewizor nie wczyta filmu, gra sam dźwięk (`noFilm` w tv.js, `bezFilmu` w Sterownik.java).
 - Miejsce: film to ok. 1–5 MB na utwór; repozytorium 24.12.2026: data ok. 230 MB (granica GitHub Pages to 1 GB).
+
+## Fale muzyczne (od 1.8.0, 29.12.2026)
+- Maciej: „dodaj jakoś fale muzyczne na główną linię i oddzielną na gitarę, na dole playera, w dziennym trybie i nocnym”. Złota wstęga = główna melodia (gość: saksofon, głos; gdy milczy, prowadzi ją gitara), sześć strun = gitara, każda drga przy szarpnięciu.
+- Dane liczone wcześniej, plik `data/t/<id>.f` (ok. 18 KB, zaszyfrowany; w index.json pole `f` = wersja), więc fale idą równo także wtedy, gdy gra telewizor. 20 klatek/s po 5 bajtów (opis w `tools/fale/analiza.py`).
+- `tools/fale/rozdziel.py` (osobne środowisko /home/claude/work/fale/v: torch + audio-separator, model `17_HP-Wind_Inst-UVR.pth` z GitHuba TRvlvr/model_repo, bf16 na procesorze, ok. 75 s na utwór) rozdziela instrumenty dęte od reszty;
+  dla piosenek z tekstem bierze się głos ze spleetera (`work/teksty/glos`). Potem `analiza.py <id>` i `node tools/fale.mjs <id>=<plik.f>`. `analiza.py` podaje `gosc` = jaką część utworu gra saksofon.
+- Rysuje `fale.js` (jeden plik dla strony i telewizora, zwykły JS dla Chromium 69). Strona: `FL`, `falaKlatka` w app.js (pasek nad przyciskami, w pełnym ekranie pod okładką; Ustawienia → Fale muzyczne). Telewizor: `F` w aplikacja.js (własne AES, klucz `f` w bibliotece, pełne fale po zniknięciu przycisków, w nocy przygaszone; `{t:'fale', on}`).
+- **Zasada składu (29.12.2026): „saksofon tylko jako 30% utworu, nie chcę ciągłości jednego instrumentu dodatkowego, tylko elektryczna gitara ma na to zgodę”** — w każdym poleceniu dla Gemini pisać te proporcje i sprawdzić `gosc` po nagraniu.
 
 ## Wspólne słuchanie w tym samym Wi-Fi (razem.js + Razem.java, od 1.6.0 / APK 2.2)
 - „Osoby mające apk niech wykrywa innego użytkownika w Wi-Fi i daj możliwość połączenia”. Telefony ogłaszają się po UDP (grupa 239.255.71.77 i rozgłaszanie, port 47823) i łączą po TCP, bez internetu.
