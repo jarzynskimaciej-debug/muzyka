@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.9';
+  const WER = '2.0';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -313,6 +313,7 @@
       parts.a[d.nr] = d.d;
       if (parts.a.filter((x) => x != null).length < d.ile) return;
       const l = JSON.parse(parts.a.join('')); parts = null; l.v = d.v;
+      if (lib && lib.kt && (l.kt || 0) < lib.kt) return send({ t: 'maBib', b: d.v }, from);   // telefon ze starą listą nie cofa nowej
       const first = !lib; useLib(l); mem.put('bib', l); Z.sprzataj(); clearTimeout(Z.t); Z.t = setTimeout(Z.dalej, 3000);
       for (const x of PL.q) { const y = byId.get(x.i); if (y) { x.s = y.s || ''; x.c = cover(y); x.col = y.col; x.d = y.d || x.d; } }   // kolejka mogła przyjść przed biblioteką
       const p = PL.name && lib.p.find((y) => y.n === PL.name); if (p) PL.key = p.i; else if (PL.name === 'Wszystkie utwory') PL.key = 'all';

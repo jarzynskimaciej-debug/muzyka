@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.8.0';
-import { createMost } from './most.js?v=1.8.0';
+import * as K from './crypto.js?v=1.8.1';
+import { createMost } from './most.js?v=1.8.1';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -332,8 +332,8 @@ export function createTV(app) {
       await prepare(list);
       const lib = await app.library(list.filter((m) => keys[m.id] && keys[m.id].a).map((m) => ({ m, k: keys[m.id] })));
       // kolory każde urządzenie liczy odrobinę inaczej, więc nie liczą się do wersji; inaczej telefon i laptop wysyłałyby bibliotekę na zmianę
-      const txt = JSON.stringify(lib), v = [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(JSON.stringify(lib, (k, x) => (k === 'col' || k === 'acc' ? undefined : x)))))].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('');
-      if (v === libV || !tv.own || !lib.t.length) return;
+      const txt = JSON.stringify(lib), v = [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(JSON.stringify(lib, (k, x) => (k === 'col' || k === 'acc' || k === 'kt' ? undefined : x)))))].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('');
+      if (v === libV || !tv.own || !lib.t.length || !lib.kt) return;   // kt = kiedy lista przyszła z serwera; starej nie wysyłamy
       const n = 16000, ile = Math.ceil(txt.length / n);
       for (let i = 0; i < ile; i++) { most.send({ t: 'bib', v, nr: i, ile, d: txt.slice(i * n, i * n + n) }); if (i % 4 === 3) await new Promise((r) => setTimeout(r, 40)); }
     })().catch((e) => console.warn('biblioteka na telewizor', e)).finally(() => { libBusy = null; });

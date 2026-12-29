@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.8.0';
-import { createTV, castable } from './tv.js?v=1.8.0';
-import { createLyrics } from './teksty.js?v=1.8.0';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.0';
+import * as K from './crypto.js?v=1.8.1';
+import { createTV, castable } from './tv.js?v=1.8.1';
+import { createLyrics } from './teksty.js?v=1.8.1';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.1';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -907,7 +907,7 @@ async function tvLibrary(list) {
     if (w && w.l) l[m.id] = { l: w.l };
   }
   if (Object.keys(cols).length !== had) DB.put('kv', cols, 'tvcolors').catch(() => {});
-  return { acc: accentHex(), t, p: playlists().map((p) => ({ i: p.id, n: p.name, ids: plIds(p) })).filter((p) => p.ids.length), l };
+  return { kt: S.lastRefresh, acc: accentHex(), t, p: playlists().map((p) => ({ i: p.id, n: p.name, ids: plIds(p) })).filter((p) => p.ids.length), l };
 }
 let libT = 0;
 const tvLibSoon = () => { clearTimeout(libT); libT = setTimeout(() => CAST.sendLibrary(), 2500); };
