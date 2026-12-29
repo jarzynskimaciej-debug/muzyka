@@ -28,9 +28,12 @@ static class Program {
   public static readonly string Katalog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FBControl Muzyka");
   public static readonly uint Pokaz = Win.RegisterWindowMessage("FBControl.Muzyka.Pokaz");
 
+  public static readonly string Exe = Application.ExecutablePath;
+  public static bool OdNowa, Zwiniete;   // wgrano nowszy plik programu: uruchom się od nowa i zostaw okno tak, jak było
+
   [STAThread]
-  static void Main() {
-    bool pierwszy;
+  static void Main(string[] a) {
+    bool pierwszy; Zwiniete = a.Length > 0 && a[0] == "zwin";
     using (var m = new Mutex(true, "FBControl.Muzyka", out pierwszy)) {
       if (!pierwszy) {   // drugi raz kliknięty skrót: pokaż okno, które już jest
         Win.AllowSetForegroundWindow(-1);
@@ -45,7 +48,9 @@ static class Program {
       try { Silnik(); Start(); }
       catch (Exception e) { Dziennik("start: " + e); MessageBox.Show("Muzyka nie ruszyła:\n" + e.Message, "Muzyka", MessageBoxButtons.OK, MessageBoxIcon.Error); }
       GC.KeepAlive(m);
+      if (OdNowa) m.ReleaseMutex();
     }
+    if (OdNowa) try { Process.Start(new ProcessStartInfo(Exe, Zwiniete ? "zwin" : "") { UseShellExecute = false }); } catch (Exception e) { Dziennik("od nowa: " + e.Message); }
   }
 
   // Osobno, żeby biblioteki okna były już rozpakowane, zanim program po nie sięgnie.
@@ -105,9 +110,24 @@ class Okno : Form {
     web.Dock = DockStyle.Fill;
     web.DefaultBackgroundColor = BackColor;
     Controls.Add(web);
-    Load += (s, e) => Uruchom();
+    if (Program.Zwiniete) WindowState = FormWindowState.Minimized;
+    Load += (s, e) => { Uruchom(); Wymiana(); };
     FormClosing += (s, e) => Zapamietaj();
     Activated += (s, e) => { if (web.CoreWebView2 != null) web.Focus(); };
+  }
+
+  // ---------------------------------------------------------------- nowsza wersja programu
+  static readonly long wersja = Czasu(); long nowa; readonly System.Windows.Forms.Timer co = new System.Windows.Forms.Timer { Interval = 10000 };
+  static long Czasu() { try { return File.GetLastWriteTimeUtc(Program.Exe).Ticks; } catch { return 0; } }
+  /// <summary>Gdy ktoś podmienił Muzyka.exe, program sam uruchamia się od nowa: od razu, gdy gra telewizor (on gra dalej) albo jest cisza, a gdy gra laptop, dopiero po zatrzymaniu.</summary>
+  void Wymiana() {
+    co.Tick += (s, e) => {
+      long t = Czasu(); try { if (t != wersja && new FileInfo(Program.Exe).Length < 500000) t = wersja; } catch { t = wersja; }
+      if (t == wersja || t <= 504911232000000000L || t != nowa) { nowa = t; return; }   // drugi raz to samo = plik jest już cały
+      if (gra && (tv == null || !tv.NaTv)) return;
+      co.Stop(); Program.Dziennik("nowa wersja programu: uruchamiam się od nowa"); Program.Zwiniete = WindowState == FormWindowState.Minimized; Program.OdNowa = true; Close();
+    };
+    co.Start();
   }
 
   // ---------------------------------------------------------------- strona

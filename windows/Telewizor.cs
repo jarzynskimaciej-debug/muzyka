@@ -525,6 +525,7 @@ sealed class Telewizor {
     if (moj != null && !string.IsNullOrEmpty(sesja) && DateTime.UtcNow - czas < TimeSpan.FromHours(12)) Polacz(moj, sesja);
     ThreadPool.QueueUserWorkItem(x => Rozejrzyj(9000, () => false));
   }
+  public bool NaTv { get { IPolaczenie s = st; return s != null && s.Polaczono; } }
   static readonly D Pusty = new D { { "t", "stan" }, { "on", false } };
   void Info(string t, bool blad = false) { log(t); doStrony(new D { { "t", "info" }, { "txt", t }, { "blad", blad } }); }
 
