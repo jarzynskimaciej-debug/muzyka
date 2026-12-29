@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.6.6';
-import { createMost } from './most.js?v=1.6.6';
+import * as K from './crypto.js?v=1.7.0';
+import { createMost } from './most.js?v=1.7.0';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -15,7 +15,7 @@ export const castable = () => 'PresentationRequest' in window && !(window.chrome
 // app: { film(id) → wersja filmu albo 0, S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(), onError(),
 //        onEnd({name, time, at, playing, idle, user}) }
 export function createTV(app) {
-  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false };
+  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false, own: false };
   const S = app.S;
   let ctx = null, player = null, ctl = null;
   let watched = null, curItem = null, loadNo = 0, count = Infinity, userStop = false, volAt = 0, seekAt = 0;
@@ -97,7 +97,7 @@ export function createTV(app) {
   function item(id) {
     const m = S.tracks.get(id), k = keys && keys[id];
     if (!m || !k || !k.a) return null;
-    const film = k.v && app.words() && Date.now() > plain;
+    const film = k.v && app.words() && !tv.own && Date.now() > plain;   // własna aplikacja na telewizorze sama pokazuje tekst
     const info = film ? new (M().MediaInfo)(`${RELAY}${id}.mp4?k=${k.a}&v=${k.v}&n=${k.n}`, 'video/mp4')
       : new (M().MediaInfo)(`${RELAY}${id}.${m.mime === 'audio/mpeg' ? 'mp3' : 'm4a'}?k=${k.a}`, m.mime || 'audio/mp4');
     info.streamType = M().StreamType.BUFFERED;
@@ -272,7 +272,7 @@ export function createTV(app) {
     const done = !!watched && watched.playerState === 'IDLE' && watched.idleReason === 'FINISHED';
     const last = { name: tv.name, time: tv.time, at: tv.at, playing: tv.playing, idle: tv.idle || done, user: userStop };
     drop();
-    Object.assign(tv, { on: false, playing: false, loading: false, name: '', time: 0, idle: true, linking: false });
+    Object.assign(tv, { on: false, playing: false, loading: false, name: '', time: 0, idle: true, linking: false, own: false });
     loadNo++; watched = null; curItem = null; userStop = false;
     app.onEnd(last);
     app.onChange();
@@ -300,9 +300,30 @@ export function createTV(app) {
     tv.ready = true;
     devices();
   }
+  // ---- własna aplikacja FBC Muzyka na telewizorze Samsung: dostaje całą bibliotekę (tytuły, playlisty, teksty i klucze do pojedynczych plików),
+  // zapamiętuje ją i działa potem z samego pilota. Hasła nie dostaje.
+  let libV = '', libBusy = null;
+  function own(o) {
+    if (o.t === 'instrukcja') return app.onInstall(o);
+    if (o.t === 'maBib') { libV = o.b; return; }
+    tv.own = !!(o.on && o.tv);
+    if (tv.own && !o.laczy && 'bib' in o) { libV = o.bib || ''; tv.sendLibrary(); }
+  }
+  tv.sendLibrary = () => {
+    if (!tv.own || libBusy || !S.priv) return;
+    libBusy = (async () => {
+      const list = [...S.tracks.values()].filter((m) => m.source !== 'local');
+      await prepare(list);
+      const lib = await app.library(list.filter((m) => keys[m.id] && keys[m.id].a).map((m) => ({ m, k: keys[m.id] })));
+      const txt = JSON.stringify(lib), v = [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(txt)))].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('');
+      if (v === libV || !tv.own || !lib.t.length) return;
+      const n = 16000, ile = Math.ceil(txt.length / n);
+      for (let i = 0; i < ile; i++) { most.send({ t: 'bib', v, nr: i, ile, d: txt.slice(i * n, i * n + n) }); if (i % 4 === 3) await new Promise((r) => setTimeout(r, 40)); }
+    })().catch((e) => console.warn('biblioteka na telewizor', e)).finally(() => { libBusy = null; });
+  };
   // Port do aplikacji Muzyka (łapie go skrypt w index.html). Dopóki go nie ma, używamy Google Cast z Chrome.
   function native(p) {
-    if (!most) most = createMost({ open: app.openPicker, razem: app.razem, known: app.known, link: (b) => { tv.linking = b; app.onChange(); } });
+    if (!most) most = createMost({ open: app.openPicker, razem: app.razem, known: app.known, own, link: (b) => { tv.linking = b; app.onChange(); } });
     if (!tv.native) { if (tv.on) return; init(most); }
     most.adopt(p);
   }

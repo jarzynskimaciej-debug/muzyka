@@ -37,7 +37,7 @@ static class Js {
 static class Czas { static readonly Stopwatch s = Stopwatch.StartNew(); public static long Ms { get { return s.ElapsedMilliseconds; } } }
 
 sealed class Tv {
-  public string Id = "", Nazwa = "Telewizor", Model = "", Ip = ""; public int Port = 8009; public bool Samsung; public List<string> Mac = new List<string>();
+  public string Id = "", Nazwa = "Telewizor", Model = "", Ip = ""; public int Port = 8009; public bool Samsung; public bool Cast { get { return Port > 0; } } public List<string> Mac = new List<string>();
   public override string ToString() { return Nazwa + " (" + Model + ") " + Ip + ":" + Port + (Samsung ? " Samsung" : "") + " mac " + string.Join(",", Mac) + " id " + Id; }
   public D Zapis() { return new D { { "id", Id }, { "nazwa", Nazwa }, { "model", Model }, { "ip", Ip }, { "port", Port }, { "samsung", Samsung }, { "mac", Mac.ToArray() } }; }
   public static Tv Z(D d) {
@@ -396,8 +396,10 @@ sealed class Rzut {
 }
 
 /// <summary>Łączy telewizor ze stroną odtwarzacza. Pamięta, co telewizor gra, i po błędzie wczytywania gra dalej.</summary>
-sealed class Sterownik : Rzut.ISluchacz {
-  public interface IWyjscie { void DoStrony(D o); void Zmiana(); void Koniec(bool przezNas, string powod); Tv NowyAdres(); void Log(string s); }
+sealed class Sterownik : Rzut.ISluchacz, IPolaczenie {
+  public interface IWyjscie { void DoStrony(D o); void Zmiana(); void Koniec(bool przezNas, string powod); Tv NowyAdres(); void Log(string s); void Info(string s); }
+  public string Sesja { get { return Rzut.Sesja; } } public string Ip { get { return Rzut.Ip; } } public int Port { get { return Rzut.Port; } }
+  public void Obudz() { Rzut.Obudz(); } public void Porzuc() { Rzut.Porzuc(); } public void Przywolaj() { if (Laczy) Rzut.Obudz(); }
   readonly IWyjscie w; readonly string nazwa; readonly object klucz = new object();
   public Rzut Rzut { get; private set; }
   D media; long mediaOd; bool polaczono, laczy = true; double glos = 1; bool cisza, stala;
@@ -506,13 +508,13 @@ sealed class Sterownik : Rzut.ISluchacz {
 sealed class Telewizor {
   readonly Action<D> doStrony; readonly Action<string> log; readonly string plik; readonly object klucz = new object();
   readonly Dictionary<string, Tv> znalezione = new Dictionary<string, Tv>();
-  Tv moj; string sesja; DateTime czas; Sterownik st; Wyj wyj; bool laczy; int szuka, nrLaczenia; long chce;
+  Tv moj; string sesja; DateTime czas; IPolaczenie st; Wyj wyj; volatile bool czeka, klika; D instrukcja; bool laczy; int szuka, nrLaczenia; long chce;
   const long MaxSzukania = 12 * 3600000L;
 
   public Telewizor(string plik, Action<D> doStrony, Action<string> log) {
     this.plik = plik; this.doStrony = doStrony; this.log = log;
     try { D d = Js.Czytaj(File.ReadAllText(plik)); moj = Tv.Z(d); sesja = Js.Te(d, "sesja", null); czas = new DateTime((long)Js.Li(d, "czas"), DateTimeKind.Utc); } catch { }
-    NetworkChange.NetworkAddressChanged += (s, e) => { Sterownik x = st; if (x != null) x.Rzut.Obudz(); };
+    NetworkChange.NetworkAddressChanged += (s, e) => { IPolaczenie x = st; if (x != null) x.Obudz(); };
   }
   void Zapisz() {
     lock (klucz) { if (moj == null) return; D d = moj.Zapis(); d["sesja"] = sesja; d["czas"] = DateTime.UtcNow.Ticks; try { File.WriteAllText(plik, Js.Pisz(d)); } catch (Exception e) { log("zapis: " + e.Message); } }
@@ -528,9 +530,10 @@ sealed class Telewizor {
 
   public void OdStrony(string json) {
     D o = Js.Czytaj(json); if (o == null) return;
-    string t = Js.Te(o, "t"); Sterownik s = st;
+    string t = Js.Te(o, "t"); IPolaczenie s = st;
     if (t == "czesc" || t == "stan") doStrony(s != null ? s.Stan() : Pusty);
     else if (t == "wybierz") Wybierz(Js.Te(o, "co"), Js.Te(o, "id"));
+    else if (t == "przywolaj") { if (s != null) s.Przywolaj(); }
     else if (t == "zapomnij") { lock (klucz) { moj = null; sesja = null; } try { File.Delete(plik); } catch { } }
     else if (s != null) s.OdStrony(o);
   }
@@ -559,26 +562,42 @@ sealed class Telewizor {
     log("widzę: " + t + (o != null ? " stan: " + Samsung.Stan(o) + " | " + Js.Te(Js.Ob(o, "device"), "modelName") + " " + Js.Te(Js.Ob(o, "device"), "model") : ""));
     if (moj == t) Zapisz();
   }
-  void DodajSamsunga(string ip) {   // Samsung bez Google Cast: zapisujemy w dzienniku, że jest
+  void DodajSamsunga(string ip) {   // Samsung bez Google Cast dostaje własną aplikację (TelewizorSamsung.cs)
     lock (klucz) if (znalezione.Values.Any(x => x.Ip == ip)) return;
     D o = Samsung.Opis(ip, 2500), d = Js.Ob(o, "device");
+    if (Samsung.CzySamsung(o) && !Port(ip, 8009, 1500)) {
+      var t = new Tv { Id = Js.Te(d, "id", "samsung-" + ip), Nazwa = Js.Te(d, "name", "Telewizor Samsung").Replace("[TV] ", ""), Ip = ip, Port = 0 };
+      Uzupelnij(t, o); bool moje;
+      lock (klucz) { znalezione[t.Id] = t; moje = moj != null && moj.Id == t.Id; if (moje) { t.Mac = t.Mac.Union(moj.Mac).ToList(); moj = t; } }
+      log("widzę: " + t + " stan: " + Samsung.Stan(o) + ", tryb dewelopera " + Js.Te(d, "developerMode") + " " + Js.Te(d, "developerIP") + ", mój adres " + MojAdres(ip) + ", Muzyka na telewizorze: " + Aplikacja.Jest(ip));
+      if (moje) Zapisz(); return;
+    }
     log("odpowiada: " + ip + (d == null ? "" : " " + Js.Te(d, "name") + " " + Js.Te(d, "modelName") + " " + Js.Te(d, "model") + " stan: " + Samsung.Stan(o)) + (Port(ip, 8009, 1500) ? " (ma Google Cast)" : ""));
   }
   static bool Port(string ip, int port, int ms) { try { using (var t = new TcpClient()) return t.ConnectAsync(ip, port).Wait(ms) && t.Connected; } catch { return false; } }
+  /// <summary>Adres tego laptopa w sieci, w której jest telewizor.</summary>
+  static string MojAdres(string ip) { try { using (var g = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp)) { g.Connect(ip, 9); return ((IPEndPoint)g.LocalEndPoint).Address.ToString(); } } catch { return ""; } }
   Tv PoszukajMojego(string id, int ms) {
-    Tv z = null; Szukaj.Cast(ms, t => { if (t.Id == id) z = t; }, () => z != null);
+    Tv z = null, stary; lock (klucz) stary = moj;
+    if (stary != null && stary.Id == id && !stary.Cast) {
+      foreach (string ip in Szukaj.Ssdp(ms, () => z != null)) { D o = Samsung.Opis(ip, 1500); if (o != null && Js.Te(Js.Ob(o, "device"), "id") == id) { z = stary; z.Ip = ip; } }
+      return z;
+    }
+    Szukaj.Cast(ms, t => { if (t.Id == id) z = t; }, () => z != null);
     if (z != null) lock (klucz) if (moj != null && moj.Id == id) { moj.Ip = z.Ip; moj.Port = z.Port; }
     return z;
   }
 
   // ---------------------------------------------------------------- kliknięcie „telewizor”
   void Wybierz(string co, string id) {
-    Sterownik zgubiony = null;
+    IPolaczenie zgubiony = null;
     lock (klucz) {
-      if (st != null && st.Polaczono) { if (!st.Laczy) { doStrony(st.Stan()); return; } zgubiony = st; }
-      else if (wyj != null && wyj.Powrot) { wyj = null; st.Rzut.Porzuc(); st = null; }   // powrót do dawnego grania ustępuje kliknięciu
+      if (klika) return;
+      if (czeka && instrukcja != null) { doStrony(instrukcja); Nie(null); return; }   // czekamy na telewizor po pierwszym ustawieniu
+      if (st != null && st.Polaczono) { if (!st.Laczy) { st.Przywolaj(); doStrony(st.Stan()); return; } zgubiony = st; }
+      else if (wyj != null && wyj.Powrot) { wyj = null; st.Porzuc(); st = null; }   // powrót do dawnego grania ustępuje kliknięciu
       else if (laczy) return;
-      laczy = true;
+      laczy = klika = true;
     }
     int nr = Interlocked.Increment(ref nrLaczenia);
     new Thread(() => {
@@ -600,14 +619,18 @@ sealed class Telewizor {
         }
         lock (klucz) moj = t;
         if (zgubiony != null) {   // połączenie było, telewizor zniknął (np. wyłączony pilotem): obudź go i wróć na Muzykę
+          if (!t.Cast) zgubiony.Przywolaj();
           bool jest = Wlacz(t);
-          if (jest) { chce = Czas.Ms + 40000; zgubiony.Rzut.Obudz(); } else Info("Telewizor się nie włączył. Włącz go pilotem i kliknij znowu.", true);
+          if (jest && st != zgubiony) { Polacz(t, null); return; }   // w międzyczasie uznał, że to koniec: zaczynamy od nowa
+          if (jest) { if (zgubiony.Laczy) chce = Czas.Ms + 40000; zgubiony.Przywolaj(); } else Info("Telewizor się nie włączył. Włącz go pilotem i kliknij znowu.", true);
           lock (klucz) laczy = false; return;
         }
         if (!Wlacz(t)) { Nie("Telewizor się nie włączył. Włącz go pilotem i kliknij znowu."); return; }
+        if (!t.Cast && Aplikacja.Jest(t.Ip) == false) { Zapisz(); Nie(null); ThreadPool.QueueUserWorkItem(x => Zainstaluj(t)); return; }
         Info("Łączę z: " + t.Nazwa);
         Polacz(t, null);
       } catch (Exception e) { log("łączenie: " + e); Nie("Nie udało się połączyć z telewizorem."); }
+      finally { klika = false; }
     }) { IsBackground = true, Name = "wybierz" + nr }.Start();
   }
   void Nie(string powod) { lock (klucz) laczy = false; if (powod != null) Info(powod, true); doStrony(new D { { "t", "anulowano" } }); }
@@ -616,8 +639,8 @@ sealed class Telewizor {
   bool Wlacz(Tv t) {
     long start = Czas.Ms; bool powiedziane = false; int nr = 0;
     while (Czas.Ms - start < 50000) {
-      D o = Samsung.Opis(t.Ip, 1500); string stan = Samsung.Stan(o); bool cast = Port(t.Ip, t.Port, 1500);
-      if (nr == 0 || stan != "") log("telewizor " + t.Ip + ": stan „" + stan + "”, Google Cast " + (cast ? "odpowiada" : "milczy"));
+      D o = Samsung.Opis(t.Ip, 1500); string stan = Samsung.Stan(o); bool cast = t.Cast ? Port(t.Ip, t.Port, 1500) : o != null;
+      if (nr == 0 || stan != "") log("telewizor " + t.Ip + ": stan „" + stan + "”, " + (t.Cast ? "Google Cast " : "") + (cast ? "odpowiada" : "milczy"));
       if (o != null) Uzupelnij(t, o);
       if (cast && stan != "standby") { if (powiedziane) { Zapisz(); Thread.Sleep(1500); } return true; }
       if (cast && Czas.Ms - start > 12000) return true;   // czuwa, ale słucha: obudzi go samo uruchomienie odtwarzacza
@@ -629,26 +652,53 @@ sealed class Telewizor {
     return false;
   }
 
+  // ---------------------------------------------------------------- pierwszy raz: wgranie aplikacji na telewizor
+  public static string AdresPaczki = "https://muzyka.fbcontrol.pl/tv/samsung/Muzyka.wgt";
+  void Zainstaluj(Tv t) {
+    if (czeka) return; czeka = true;
+    try {
+      string mojIp = MojAdres(t.Ip); bool mowione = false; long start = Czas.Ms;
+      while (Czas.Ms - start < 30 * 60000L) {   // czekamy, aż telewizor po włączeniu trybu dewelopera uruchomi się ponownie, i kończymy sami
+        D d = Js.Ob(Samsung.Opis(t.Ip, 2000), "device");
+        if (d != null && Aplikacja.Jest(t.Ip) == true) break;
+        if (d != null && Js.Te(d, "developerMode") == "1" && Port(t.Ip, Wgrywanie.Port, 2000)) {
+          Info("Wgrywam Muzykę na telewizor…");
+          byte[] p; using (var w = new WebClient()) p = w.DownloadData(AdresPaczki + "?t=" + DateTime.UtcNow.Ticks);
+          string zle = Wgrywanie.Wgraj(t.Ip, p, log);
+          if (zle != "") { string adr = Js.Te(d, "developerIP"); doStrony(new D { { "t", "instrukcja" }, { "krok", "blad" }, { "ip", mojIp }, { "jest", adr }, { "txt", zle } }); Info("Telewizor nie przyjął aplikacji.", true); return; }
+          Info("Gotowe. Muzyka jest na telewizorze."); break;
+        }
+        if (!mowione) { mowione = true; log("aplikacji nie ma na telewizorze, mój adres " + mojIp); doStrony(instrukcja = new D { { "t", "instrukcja" }, { "krok", "tryb" }, { "ip", mojIp }, { "nazwa", t.Nazwa } }); }
+        Thread.Sleep(3000);
+      }
+      if (Aplikacja.Jest(t.Ip) != true) return;
+      doStrony(new D { { "t", "instrukcja" }, { "krok", "gotowe" } });
+      if (st == null) Polacz(t, null);
+    } catch (Exception e) { log("instalacja: " + e); Info("Nie udało się wgrać aplikacji: " + e.GetBaseException().Message, true); }
+    finally { czeka = false; instrukcja = null; }
+  }
+
   // ---------------------------------------------------------------- połączenie
   void Polacz(Tv t, string dolacz) {
-    Sterownik stary = st;
-    var w = new Wyj { T = this, Tv = t, Powrot = dolacz != null }; w.S = new Sterownik(t.Nazwa, w);
+    IPolaczenie stary = st;
+    var w = new Wyj { T = this, Tv = t, Powrot = dolacz != null }; if (t.Cast) w.S = new Sterownik(t.Nazwa, w); else w.S = new Samsungowy(t.Nazwa, w);
     lock (klucz) { wyj = w; st = w.S; laczy = true; }
-    if (stary != null) stary.Rzut.Porzuc();
+    if (stary != null) stary.Porzuc();
     log("łączę: " + t + (dolacz != null ? " (powrót)" : ""));
-    w.S.Start(t.Ip, t.Port, dolacz, MaxSzukania);
+    if (t.Cast) ((Sterownik)w.S).Start(t.Ip, t.Port, dolacz, MaxSzukania); else ((Samsungowy)w.S).Start(t.Ip, dolacz == null, MaxSzukania);
   }
   sealed class Wyj : Sterownik.IWyjscie {
-    public Telewizor T; public Tv Tv; public Sterownik S; public bool Powrot; string zapisana; long zapisano;
+    public Telewizor T; public Tv Tv; public IPolaczenie S; public bool Powrot; string zapisana; long zapisano;
     bool Moje { get { return T.wyj == this; } }
     public void DoStrony(D o) { if (Moje) T.doStrony(o); }
     public void Zmiana() {
       if (!Moje || !S.Polaczono) return;
       T.laczy = Powrot = false;
-      if (S.Rzut.Sesja == zapisana && Czas.Ms - zapisano < 60000) return;
-      if (S.Rzut.Sesja != zapisana) T.log("połączono: " + Tv.Nazwa);
-      zapisana = S.Rzut.Sesja; zapisano = Czas.Ms;
-      lock (T.klucz) { T.sesja = zapisana; Tv.Ip = S.Rzut.Ip; Tv.Port = S.Rzut.Port; T.moj = Tv; }
+      if (!S.Laczy) T.chce = 0;
+      if (S.Sesja == zapisana && Czas.Ms - zapisano < 60000) return;
+      if (S.Sesja != zapisana) T.log("połączono: " + Tv.Nazwa);
+      zapisana = S.Sesja; zapisano = Czas.Ms;
+      lock (T.klucz) { T.sesja = zapisana; Tv.Ip = S.Ip; Tv.Port = S.Port; T.moj = Tv; }
       ThreadPool.QueueUserWorkItem(x => T.Zapisz());
     }
     public void Koniec(bool przezNas, string powod) {
@@ -657,10 +707,12 @@ sealed class Telewizor {
       bool powrot = Powrot, bylo = zapisana != null, znowu = !przezNas && Czas.Ms < T.chce; T.chce = 0;
       lock (T.klucz) { T.st = null; T.wyj = null; T.laczy = false; if (powod != "zgubiony") T.sesja = null; }
       T.Zapisz();
+      if (powod == "brak aplikacji") { T.Nie(null); ThreadPool.QueueUserWorkItem(x => T.Zainstaluj(Tv)); return; }
       if (znowu) { T.Polacz(Tv, null); return; }   // kliknięto „telewizor”, a on po włączeniu ma już zamknięty odtwarzacz: uruchom go od nowa
       if (!bylo && !powrot && !przezNas) T.Nie("Telewizor " + powod + ". Kliknij jeszcze raz."); else T.doStrony(new D { { "t", "anulowano" } });
     }
     public Tv NowyAdres() { return T.PoszukajMojego(Tv.Id, 2500); }
     public void Log(string s) { T.log(s); }
+    public void Info(string s) { if (Moje) T.Info(s); }
   }
 }

@@ -18,5 +18,5 @@ mcs -sdk:4.7.2-api -nologo -optimize+ -target:winexe -platform:x64 -win32res:$B/
   -r:System.Windows.Forms -r:System.Drawing -r:System.Web.Extensions -r:$B/Microsoft.Web.WebView2.Core.dll -r:$B/Microsoft.Web.WebView2.WinForms.dll \
   -resource:$B/Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.Core.dll \
   -resource:$B/Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll \
-  -resource:$B/WebView2Loader.dll,WebView2Loader.dll Muzyka.cs Telewizor.cs
+  -resource:$B/WebView2Loader.dll,WebView2Loader.dll Muzyka.cs Telewizor.cs TelewizorSamsung.cs
 ls -l ../Muzyka.exe

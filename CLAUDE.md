@@ -84,7 +84,7 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
   (`contentKey` z pierwszych 81 B pliku), trzyma w IndexedDB `kv/tvkeys`. Hasło nie opuszcza urządzenia, Worker niczego nie zapisuje.
 - Plan darmowy daje 10 ms procesora na żądanie. Serwer odszyfrowuje tylko proszony kawałek (AES-CTR z pliku AES-GCM), a film oddaje po 1 MB (206 z krótszym zakresem, odtwarzacz sam prosi dalej). Zmierzone 24.12.2026: ok. 10 ms na kawałek filmu, 5–7 ms na cały dźwięk, bez błędów; gdyby pojawił się błąd 1102 (za dużo procesora), zmniejszyć CAP. Duże MP3 (ponad 8 MB) przekodować do AAC 192 kb/s.
 - Gdy telewizor nie gra: dash.cloudflare.com → muzyka-tv → Observability — widać każde pobranie przez telewizor (status 200/206 = serwis działa).
-  Na telewizorze Macieja (Android TV) gra naprawdę od 24.12.2026, pauza pilotem działa. Napisu „Default Media Receiver” ani klawiszy pilota
+  Przez Google Cast zagrało u Macieja 24.12.2026 (ale nie na Samsungu z salonu, on Google Cast nie ma), pauza pilotem działa. Napisu „Default Media Receiver” ani klawiszy pilota
   w odbiorniku Google nie da się zmienić bez płatnej rejestracji (5 USD) — Maciej odmówił stanowczo, NIE proponować. Zamiast tego jest własna aplikacja (niżej).
 - **Dwie drogi do telewizora.** W aplikacji Muzyka na Androidzie (APK 2.0) połączenie trzyma aplikacja, nie Chrome (niżej). W zwykłej przeglądarce — Google Cast z Chrome.
   `tv.js` jest wspólny: `api` to albo Chrome, albo `most.js`, który udaje bibliotekę Cast nad portem do aplikacji (`TV.native`).
@@ -138,11 +138,25 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
   Zegar jest w Workerze, bo zwykły zegar strony Chrome dławi w zminimalizowanym oknie. Wyłącznik: Ustawienia → Pasek zadań.
 - Test okien na prawdziwym Chrome: Xvfb + openbox + xdotool, aplikacja instalowana zasadą `WebAppInstallForceList`.
 
+## Telewizor Macieja i aplikacja „FBC Muzyka” na Samsunga (tv/samsung, od 1.7.0, 29.12.2026)
+- **Telewizor w salonie to Samsung QLED QE55Q60TAUXXH z 2020 r.** (Tizen 5.5, Chromium 69), „[TV] QLED jarzynowy”, po kablu, 192.168.0.5. **Nie ma Google Cast** (port 8009 zamknięty) ani Androida,
+  więc `tv.apk`, `Telewizor.bat`, `Porzadki_TV.bat` i cały rozdział o Chromecaście go nie dotyczą (24.12.2026 przez Google Cast grało inne urządzenie, nie wiadomo jakie).
+- Maciej: „ma być własna apka na tv, jak Spotify”, „stałe połączenie wymuszone, że jak kliknę, to ma się włączać TV, a włączony ma przenosić na aplikację”. Wbudowany odtwarzacz Samsunga (kanał `samsung.default.media.player`) działa, ale ma brzydkie przyciski, których nie da się zmienić — nie wracać do niego.
+- **Ekran:** `aplikacja.js` + `wyglad.css` (zwykły JS dla Chromium 69: bez `?.`, `??`, `replaceChildren`, `gap`, `inset`). W telewizorze jest tylko `start.js`, który bierze oba pliki z muzyka.fbcontrol.pl/tv/samsung (zapas: pamięć, potem paczka),
+  więc zmiana wyglądu = zwykły push, bez wgrywania aplikacji. Nowa paczka tylko przy zmianie `config.xml`, `start.js`, `index.html`.
+- **Paczka:** `python3 tv/samsung/zbuduj.py <certyfikaty Tizen> /home/claude/klucz` → `Muzyka.wgt` (id `FBCmuzyka1.Muzyka`). Podpis autora: `autor-tv.p12` (poza repo; gdy zginie, starą aplikację trzeba odinstalować), dystrybutora: publiczny klucz testowy Tizen
+  `tizen-distributor-signer-public-legacy.p12` — nowszy z 2022 r. telewizory z Tizen 5 odrzucają (błąd 118, -12). Certyfikaty są w repo Apps2Samsung/Apps2Samsung (`Apps2Samsung.Core/Certificate/TizenSdk`), bo download.tizen.org jest zablokowany.
+- **Wgranie** (raz): telewizor → Apps → 1 2 3 4 5 → Developer mode On, Host PC IP = adres laptopa → przytrzymać wyłącznik. Resztę robi Muzyka.exe (`Wgrywanie` w TelewizorSamsung.cs, port 26101, zapis jak adb; tylko z adresu wpisanego jako Host PC IP).
+- **Połączenie:** kanał telewizora `ws://<ip>:8001/api/v2/channels/pl.fbcontrol.muzyka`, zdarzenia `fbc.do` (do telewizora) i `fbc.od` (z telewizora), treść = te same wiadomości co między stroną a programem (most.js). Aplikacja udaje odbiornik Google Cast (LOAD, QUEUE_…, MEDIA_STATUS), więc tv.js jest wspólny; `TV.own` = to nasza aplikacja.
+  Uruchomienie: `POST /api/v2/applications/FBCmuzyka1.Muzyka` (działa też jako „na wierzch”). Pierwsze połączenie z nowego urządzenia: na telewizorze „Zezwól”.
+- **Biblioteka:** strona wysyła ją sama (`sendLibrary`/`tvLibrary`: tytuły, playlisty, teksty, kolory i klucze do pojedynczych plików, kawałki po 16 tys. znaków), telewizor zapamiętuje i gra potem z samego pilota. Hasła nie dostaje. Dźwięk i okładki przez ten sam Worker.
+- Testy: `tv/samsung/testy` (udawany telewizor + Electron 4.2.12 = Chromium 69 + Proba.exe).
+
 ## Program na Windows (Muzyka.exe, wersja 1.0 z 28.12.2026)
 - Maciej chciał „stop/play, next i previous” na podglądzie, który wysuwa się nad paskiem zadań. Takie przyciski Windows przyjmuje tylko od programu, do którego należy okno, a Chrome stronom tego nie daje —
   dlatego osobny program: `windows/Muzyka.cs` (jedno okno WebView2 + `ITaskbarList3.ThumbBarAddButtons`). Budowanie: `windows/zbuduj.sh` (mono, na Linuksie), wynik `Muzyka.exe` w głównym katalogu strony.
 - Pokazuje zwykłą stronę, więc zmiany w odtwarzaczu NIE wymagają nowego programu. Własna pamięć (`%LOCALAPPDATA%\FBControl Muzyka\Dane`): hasło wpisuje się w nim osobno i utwory pobierają się osobno. Kłopoty: `dziennik.txt` obok.
-- Strona poznaje program po `window.chrome.webview` (`PROG` w app.js): wysyła „stan [gra] [jest]” i „chrome”, dostaje „prev”, „toggle”, „next”. Na telewizor program nie wysyła — ikonka telewizora proponuje Muzykę w Chrome.
+- Strona poznaje program po `window.chrome.webview` (`PROG` w app.js): wysyła „stan [gra] [jest]” i „chrome”, dostaje „prev”, „toggle”, „next”. Telewizor: `Telewizor.cs` (szukanie, budzenie, Google Cast) i `TelewizorSamsung.cs` (własna aplikacja); wersja 1.2.
 - Na laptopie: `%LOCALAPPDATA%\Programs\Muzyka\Muzyka.exe`, skróty „Muzyka” na Pulpicie i „Muzyka program” w menu Start prowadzą do programu, a „Muzyka” w menu Start (Aplikacje Chrome) dalej do Chrome.
 - Sprawdzone na jego laptopie 29.12.2026: okno, logowanie na ekranie, trzy przyciski na podglądzie (pasek ma jasny, więc znaczki są ciemne). Budować koniecznie z `-sdk:4.7.2-api` — bez tego kompiluje się na metodach z mono, których w Windows nie ma, i program nie rusza.
 - Program jest niepodpisany: pobrany z internetu może pokazać ostrzeżenie Windows. Test bez Windows: wine 9 + wine-mono (czyste środowisko, `env -i`) dochodzi do braku WebView2; samą stronę sprawdza się z udawanym `chrome.webview`.

@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.6.6';
-import { createTV, castable } from './tv.js?v=1.6.6';
-import { createLyrics } from './teksty.js?v=1.6.6';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.6.6';
+import * as K from './crypto.js?v=1.7.0';
+import { createTV, castable } from './tv.js?v=1.7.0';
+import { createLyrics } from './teksty.js?v=1.7.0';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.0';
 
-const VERSION = '1.6.6';
+const VERSION = '1.7.0';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -218,7 +218,7 @@ const root = document.getElementById('app');
 // ---------------------------------------------------------------- gdzie gra: to urządzenie albo telewizor
 const CAST = createTV({
   razem: (o) => RZ.receive(o), known: (v) => { if (!PROG) { RZ.start(v); renderRazem(); } },
-  S, headOf, toast, hold: IS_ANDROID, phoneApp: IN_APK, openPicker,
+  S, headOf, toast, hold: IS_ANDROID, phoneApp: IN_APK, openPicker, library: tvLibrary, onInstall: tvInstall,
   film: (id) => S.films[id] || 0, words: () => S.settings.tvWords !== false,   // tekst piosenki na telewizorze
   kvGet: (k) => DB.get('kv', k),
   kvPut: (k, v) => DB.put('kv', v, k),
@@ -854,23 +854,55 @@ function colorOf(id) {
   S.colors.set(id, '#3a3a3a');
   const img = new Image();
   img.onload = () => {
-    try {
-      const c = document.createElement('canvas'); c.width = c.height = 16;
-      const x = c.getContext('2d', { willReadFrequently: true });
-      x.drawImage(img, 0, 0, 16, 16);
-      const d = x.getImageData(0, 0, 16, 16).data;
-      let r = 0, g = 0, b = 0, w = 0;
-      for (let i = 0; i < d.length; i += 4) {
-        const R = d[i], G = d[i + 1], B = d[i + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B);
-        const wt = 0.1 + (mx ? (mx - mn) / mx : 0) * (mx > 25 && mn < 235 ? 1.4 : 0.1);
-        r += R * wt; g += G * wt; b += B * wt; w += wt;
-      }
-      S.colors.set(id, tame(r / w, g / w, b / w));
-      paintColors();
-    } catch (e) { console.warn(e); }
+    try { S.colors.set(id, tame(...mainColor(img))); paintColors(); } catch (e) { console.warn(e); }
   };
   img.src = coverUrl(id);
   return S.colors.get(id);
+}
+function mainColor(img) {
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0, 16, 16);
+  const d = x.getImageData(0, 0, 16, 16).data;
+  let r = 0, g = 0, b = 0, w = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const R = d[i], G = d[i + 1], B = d[i + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+    const wt = 0.1 + (mx ? (mx - mn) / mx : 0) * (mx > 25 && mn < 235 ? 1.4 : 0.1);
+    r += R * wt; g += G * wt; b += B * wt; w += wt;
+  }
+  return [r / w, g / w, b / w];
+}
+// Biblioteka dla aplikacji na telewizorze: list = [{ m: utwór, k: klucze do jego plików }].
+async function tvLibrary(list) {
+  const cols = (await DB.get('kv', 'tvcolors')) || {}, had = Object.keys(cols).length, l = {}, t = [];
+  list.sort((a, b) => String(b.m.added || '').localeCompare(String(a.m.added || '')));
+  for (const { m, k } of list) {
+    if (!cols[m.id]) {
+      const img = new Image(); img.src = coverUrl(m.id);
+      const c = await img.decode().then(() => mainColor(img)).catch(() => [90, 90, 90]), top = Math.max(...c, 1);
+      cols[m.id] = '#' + c.map((x) => Math.round(Math.min(255, x * 150 / top)).toString(16).padStart(2, '0')).join('');
+    }
+    t.push({ i: m.id, t: m.title, s: subOf(m), d: Math.round((m.duration || 0) * 10) / 10, k: k.a, c: k.c || '', col: cols[m.id], ad: String(m.added || '').slice(0, 19), ...(m.mime === 'audio/mpeg' ? { m: 'mp3' } : {}) });
+    const w = LY.has(m.id) && await DB.get('kv', 'l:' + m.id);
+    if (w && w.l) l[m.id] = { l: w.l };
+  }
+  if (Object.keys(cols).length !== had) DB.put('kv', cols, 'tvcolors').catch(() => {});
+  return { acc: accentHex(), t, p: playlists().map((p) => ({ i: p.id, n: p.name, ids: plIds(p) })).filter((p) => p.ids.length), l };
+}
+let libT = 0;
+const tvLibSoon = () => { clearTimeout(libT); libT = setTimeout(() => CAST.sendLibrary(), 2500); };
+// Pierwszy raz: telewizor musi raz zgodzić się przyjąć aplikację spoza sklepu Samsunga. Potem wszystko dzieje się samo.
+function tvInstall(o) {
+  if (o.krok === 'gotowe') return closeSheet();
+  if (o.krok === 'blad') return sheet('Telewizor nie przyjął aplikacji', h('div', { class: 'prompt' }, h('p', {}, o.jest && o.jest !== o.ip ? 'W telewizorze jest wpisany adres ' + o.jest + ', a ten laptop ma ' + o.ip + '. Popraw go i kliknij ikonkę telewizora jeszcze raz.' : 'Kliknij ikonkę telewizora jeszcze raz. Jeśli to się powtórzy, pokaż mi to zdanie:'), h('p', { class: 'tv-info' }, o.txt)));
+  sheet('Muzyka na Twój telewizor', h('div', { class: 'prompt' },
+    h('p', {}, 'Ten jeden raz potrzebny jest pilot, potem wystarczy jedno kliknięcie.'),
+    h('ol', { class: 'steps' },
+      h('li', {}, 'Naciśnij na pilocie domek i wejdź w „Apps” (Aplikacje).'),
+      h('li', {}, 'Wpisz tam 1 2 3 4 5. Cyfry pokazuje przycisk „123”.'),
+      h('li', {}, 'Włącz „Developer mode” (On), a w „Host PC IP” wpisz:', h('b', { class: 'tv-ip' }, o.ip), 'i naciśnij OK.'),
+      h('li', {}, 'Przytrzymaj przycisk wyłączania na pilocie, aż telewizor zgaśnie i sam włączy się znowu.')),
+    h('p', {}, 'Zostaw Muzykę otwartą na laptopie. Gdy telewizor wstanie, program sam wgra aplikację i ją włączy.')));
 }
 function tame(r, g, b) {
   r /= 255; g /= 255; b /= 255;
@@ -918,7 +950,7 @@ async function doRefresh() {
     await syncTracks(idx);
     await syncPlaylists(idx);
     await applyQueue(idx);
-    S.lastRefresh = Date.now();
+    S.lastRefresh = Date.now(); tvLibSoon();
   } catch (e) {
     console.warn('refresh', e);
     S.refreshErr = e.message;
@@ -1996,7 +2028,8 @@ function tvSheet() {
     TV.canVolume ? h('div', { class: 'tv-vol' }, volumeCtl('wide')) : null,
     act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
     PROG ? act('tv', 'Zmień telewizor', () => { TV.stop(); progTv({ t: 'zapomnij' }); }) : null,
-    S.films[curId] ? toggleRow('Teksty na telewizorze', 'Na ekranie widać słowa piosenki.', S.settings.tvWords !== false, (v) => {
+    TV.own ? act('tv', 'Pokaż Muzykę na telewizorze', () => { TV.send({ t: 'przywolaj' }); closeSheet(); }) : null,
+    S.films[curId] && !TV.own ? toggleRow('Teksty na telewizorze', 'Na ekranie widać słowa piosenki.', S.settings.tvWords !== false, (v) => {
       S.settings.tvWords = v; saveSettings();
       if (TV.on && TV.hasMedia()) TV.load({ at: lyTime(), autoplay: TV.playing });
     }) : null,
@@ -2198,7 +2231,7 @@ async function savePl(pl, { quiet } = {}) {
   pl.updated = Date.now();
   pl.dirty = true;
   S.pls.set(pl.id, pl);
-  await DB.put('pl', pl);
+  await DB.put('pl', pl); tvLibSoon();
   if (!quiet) renderAll();
   pushSoon();
 }

@@ -1,0 +1,515 @@
+// FBC Muzyka na telewizorze Samsung: cały ekran, odtwarzacz i odbiór poleceń z laptopa i telefonu.
+// Telewizor ma przeglądarkę z 2018 roku (Chromium 69) — bez „?.”, „??”, replaceChildren, gap i inset.
+// Biblioteka (tytuły, klucze do pojedynczych plików, playlisty, teksty) przychodzi z laptopa albo telefonu kanałem w domowej sieci
+// i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
+(function () {
+  'use strict';
+  const WER = '1.0';
+  const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
+  const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
+  const T = window.tizen, WA = window.webapis;
+  const P = {
+    play: 'M8 5.14v13.72c0 .79.87 1.27 1.54.84l10.8-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z',
+    pause: 'M6.5 4h3.2c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8H6.5c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8zm7.8 0h3.2c.4 0 .8.4.8.8v14.4c0 .4-.4.8-.8.8h-3.2c-.4 0-.8-.4-.8-.8V4.8c0-.4.4-.8.8-.8z',
+    next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
+    prev: 'M6 6h2v12H6zm3.5 6l8.5 6V6z',
+    shuffle: 'M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z',
+    repeat: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
+    repeat1: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z',
+    home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
+    lib: 'M4 3h2.6v18H4zm5 0h2.6v18H9zm4.9.7l2.5-.7 5 17.3-2.5.7z',
+    note: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
+    mic: 'M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
+    queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
+  };
+
+  // ---------------------------------------------------------------- pomocnicze
+  const h = (tag, p, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in p || {}) { if (p[k] == null || p[k] === false) continue; if (k === 'class') e.className = p[k]; else if (k === 'style') Object.assign(e.style, p[k]); else e.setAttribute(k, p[k]); }
+    for (const x of kids) if (x != null && x !== false) e.append(x);
+    return e;
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  const ic = (n, s) => { const v = document.createElementNS(NS, 'svg'), q = document.createElementNS(NS, 'path'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('width', s); v.setAttribute('height', s); v.setAttribute('class', 'ic'); q.setAttribute('d', P[n]); v.append(q); return v; };
+  const setIc = (b, n) => { const q = b.querySelector('path'); if (q && b.__ic !== n) { q.setAttribute('d', P[n]); b.__ic = n; } };
+  const cls = (e, c, b) => e.classList.toggle(c, !!b);
+  const clear = (e) => { while (e.firstChild) e.firstChild.remove(); };
+  const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); const g = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = ('0' + (s % 60)).slice(-2); return g ? g + ':' + ('0' + m).slice(-2) + ':' + x : m + ':' + x; };
+  const long = (s) => { const m = Math.round(s / 60), g = Math.floor(m / 60); return g ? g + ' godz. ' + (m % 60) + ' min' : m + ' min'; };
+  const utw = (n) => n + (n === 1 ? ' utwór' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? ' utwory' : ' utworów');
+  const mem = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, put(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('pamięć', e); } } };
+  // kolor okładki → tło (ciemniejszy odcień tego samego koloru)
+  const shade = (hex, f) => { const n = parseInt(String(hex || '#444444').slice(1), 16) || 0x444444; return 'rgb(' + [n >> 16, (n >> 8) & 255, n & 255].map((x) => Math.round(x * f)).join(',') + ')'; };
+
+  // ---------------------------------------------------------------- biblioteka
+  let lib = null, byId = new Map();
+  function useLib(l) {
+    lib = l && l.t ? l : null; byId = new Map(((lib && lib.t) || []).map((x) => [x.i, x]));
+    if (lib && lib.acc) document.documentElement.style.setProperty('--a', lib.acc);
+  }
+  const all = () => (lib ? lib.t.map((x) => x.i) : []);
+  const cover = (x) => (x && x.c ? RELAY + x.i + '.jpg?k=' + x.c : '');
+  const words = (id) => (lib && lib.l && lib.l[id]) || null;
+
+  // ---------------------------------------------------------------- odtwarzacz
+  const au = window.__au = new Audio(); au.preload = 'auto';
+  const PL = { q: [], i: -1, rep: 'REPEAT_ALL', mix: false, sesja: 1, state: 'IDLE', idle: null, name: '', key: '' };
+  let nr = 1, bad = 0, retry = 0, wait = 0, want = 0;
+  const cur = () => PL.q[PL.i] || null;
+  const dur = () => { const c = cur(); return (isFinite(au.duration) && au.duration) || (c && c.d) || 0; };
+  const pos = () => (want ? want : au.currentTime || 0);
+  const mk = (id) => { const x = byId.get(id); return x && x.k ? { n: nr++, i: id, u: RELAY + id + (x.m === 'mp3' ? '.mp3' : '.m4a') + '?k=' + x.k, t: x.t, s: x.s || '', c: cover(x), d: x.d || 0, col: x.col } : null; };
+  // utwór przysłany z telefonu lub laptopa (Google Cast w tym samym zapisie)
+  function mkMedia(it) {
+    const m = it.media || {}, md = m.metadata || {}, id = m.customData && m.customData.id, own = id && mk(id);
+    if (own) return own;
+    let u = String(m.contentId || ''); const f = u.match(/^(.*)\.mp4\?k=([^&]+)/); if (f) u = f[1] + '.m4a?k=' + f[2];
+    u = RELAY + u.split('/').pop();
+    return { n: nr++, i: id || '', u, t: md.title || 'Utwór', s: md.artist || '', c: md.images && md.images[0] && md.images[0].url ? RELAY + md.images[0].url.split('/').pop() : '', d: m.duration || 0 };
+  }
+  function load(at, play) {
+    const c = cur(); if (!c) return;
+    clearTimeout(wait); want = at || 0; PL.idle = null; PL.state = play ? 'BUFFERING' : 'PAUSED';
+    au.src = c.u; au.load();
+    if (want) au.addEventListener('loadedmetadata', function f() { au.removeEventListener('loadedmetadata', f); try { au.currentTime = want; } catch (e) { } want = 0; });
+    if (play) go();
+    if (c.i) { const r = (mem.get('ostatnie') || []).filter((x) => x !== c.i); r.unshift(c.i); mem.put('ostatnie', r.slice(0, 20)); }
+    remember(); changed(true);
+  }
+  function go() {
+    const r = au.play();
+    if (r && r.catch) r.catch((e) => { if (e.name === 'NotAllowedError') { PL.state = 'PAUSED'; changed(); say('Naciśnij OK na pilocie, żeby zagrać'); } });
+  }
+  function playList(ids, i, name, key, mix) {
+    let q = ids.map(mk).filter(Boolean); if (!q.length) return say('Tej listy nie da się zagrać');
+    const first = ids[i]; let k = Math.max(0, q.findIndex((x) => x.i === first));
+    if (mix) { const f = i == null ? null : q.splice(k, 1)[0]; for (let a = q.length - 1; a > 0; a--) { const b = Math.floor(Math.random() * (a + 1)); [q[a], q[b]] = [q[b], q[a]]; } if (f) q.unshift(f); k = 0; }
+    PL.q = q; PL.i = k; PL.name = name; PL.key = key; PL.mix = !!mix; PL.sesja++; bad = 0;
+    load(0, true); show('now');
+  }
+  function toggle(on) {
+    if (!cur()) { if (lib) playList(all(), null, 'Wszystkie utwory', 'all', true); return; }
+    const play = on == null ? PL.state === 'PAUSED' || PL.state === 'IDLE' : on;
+    if (play) { if (!au.src || PL.state === 'IDLE' || au.error) return load(PL.state === 'IDLE' ? 0 : pos(), true); PL.state = 'PLAYING'; go(); }
+    else { PL.state = 'PAUSED'; au.pause(); }
+    changed();
+  }
+  function step(d, auto) {
+    if (!PL.q.length) return;
+    if (d < 0 && !auto && pos() > 4) return seek(0);
+    if (auto && PL.rep === 'REPEAT_SINGLE') return load(0, true);
+    let i = PL.i + d;
+    if (i >= PL.q.length) { if (auto && PL.rep === 'REPEAT_OFF') { PL.i = 0; PL.state = 'IDLE'; PL.idle = 'FINISHED'; au.pause(); return changed(true); } i = 0; }
+    if (i < 0) i = PL.q.length - 1;
+    PL.i = i; load(0, auto || PL.state !== 'PAUSED');
+  }
+  function seek(t) { t = Math.max(0, Math.min(t, Math.max(0, dur() - 1))); if (au.readyState) { au.currentTime = t; want = 0; } else want = t; changed(); }
+  function mixRest(on) {
+    PL.mix = on; const c = cur(); if (!c) return changed();
+    if (on) { const r = PL.q.filter((x) => x !== c); for (let a = r.length - 1; a > 0; a--) { const b = Math.floor(Math.random() * (a + 1)); [r[a], r[b]] = [r[b], r[a]]; } PL.q = [c].concat(r); PL.i = 0; }
+    else { const src = PL.key === 'all' ? all() : ((lib && lib.p.find((p) => p.i === PL.key)) || { ids: null }).ids; if (src) { const o = new Map(src.map((x, i) => [x, i])); PL.q = PL.q.slice().sort((a, b) => (o.has(a.i) ? o.get(a.i) : 1e6) - (o.has(b.i) ? o.get(b.i) : 1e6)); PL.i = PL.q.indexOf(c); } }
+    changed(true);
+  }
+  const remember = () => mem.put('stan', { q: PL.q.map((x) => x.i), i: PL.i, rep: PL.rep, mix: PL.mix, name: PL.name, key: PL.key });
+  function broken() {
+    clearTimeout(wait);
+    if (PL.state === 'PAUSED' && !au.error) return;
+    const c = cur(), t = pos(); if (!c) return;
+    if (retry !== c.n) { retry = c.n; wait = setTimeout(() => load(t, PL.state !== 'PAUSED'), 1500); return; }   // raz ten sam utwór od nowa
+    if (++bad > 3) { PL.state = 'IDLE'; PL.idle = 'ERROR'; changed(); return say('Nie mogę pobrać muzyki. Sprawdź, czy telewizor ma internet.'); }
+    say('Nie udało się wczytać „' + c.t + '”. Gram następny.'); wait = setTimeout(() => step(1, true), 1200);
+  }
+  au.addEventListener('playing', () => { bad = 0; retry = 0; clearTimeout(wait); if (PL.state !== 'PLAYING') { PL.state = 'PLAYING'; } changed(); });
+  au.addEventListener('waiting', () => { if (PL.state === 'PLAYING') { PL.state = 'BUFFERING'; changed(); clearTimeout(wait); wait = setTimeout(broken, 20000); } });
+  au.addEventListener('ended', () => step(1, true));
+  au.addEventListener('error', broken);
+  au.addEventListener('durationchange', () => changed());
+  au.addEventListener('seeked', () => changed());
+
+  // ---------------------------------------------------------------- głośność i ekran telewizora
+  const VOL = { level: 1, muted: false, fixed: true };
+  const tv = (f) => { try { return f(); } catch (e) { console.warn('telewizor', e && (e.name + ' ' + e.message)); return undefined; } };
+  function readVol() {
+    if (!T || !T.tvaudiocontrol) return;
+    tv(() => { VOL.level = T.tvaudiocontrol.getVolume() / 100; VOL.muted = T.tvaudiocontrol.isMute(); VOL.fixed = false; });
+  }
+  readVol();
+  if (T && T.tvaudiocontrol) tv(() => T.tvaudiocontrol.setVolumeChangeListener(() => { readVol(); state(); }));
+  let saver = null;
+  function awake(on) { if (saver === on || !WA || !WA.appcommon) return; saver = on; tv(() => WA.appcommon.setScreenSaver(on ? WA.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_OFF : WA.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_ON)); }
+
+  // ---------------------------------------------------------------- kanał do laptopa i telefonu
+  let ws = null, me = '', back = 500, parts = null;
+  const send = (d, to) => { if (ws && ws.readyState === 1 && me) try { ws.send(JSON.stringify({ method: 'ms.channel.emit', params: { event: 'fbc.od', to: to || 'broadcast', data: d } })); } catch (e) { console.warn(e); } };
+  const media = (full) => {
+    const c = cur(); if (!c) return null;
+    const one = (x) => ({ itemId: x.n, media: { contentType: 'audio/mp4', duration: x.d, customData: { id: x.i } } });
+    const o = { mediaSessionId: PL.sesja, playerState: PL.state, currentTime: pos(), currentItemId: c.n, repeatMode: PL.rep, media: one(c).media };
+    if (PL.idle) o.idleReason = PL.idle;
+    if (full) { const a = Math.max(0, Math.min(PL.i - 10, PL.q.length - 60)); o.items = PL.q.slice(a, a + 60).map(one); }
+    return o;
+  };
+  const hello = () => ({ t: 'stan', on: true, laczy: false, tv: WER, bib: lib ? lib.v : '', level: VOL.level, muted: VOL.muted, fixed: VOL.fixed, media: media(true) || undefined });
+  const state = () => send({ t: 'glos', level: VOL.level, muted: VOL.muted, fixed: VOL.fixed });
+  function connect() {
+    let s; try { s = ws = new WebSocket(KANAL); } catch (e) { return void setTimeout(connect, 5000); }
+    s.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.event === 'ms.channel.connect') { me = (m.data && m.data.id) || 'x'; back = 500; send(hello()); }
+      else if (m.event === 'ms.channel.clientConnect') { const id = m.data && m.data.id; if (id && id !== me) send(hello(), id); }
+      else if (m.event === 'fbc.do') { const d = typeof m.data === 'string' ? JSON.parse(m.data) : m.data; try { order(d || {}, m.from); } catch (x) { console.error('polecenie', x); if (d && d.id != null) send({ t: 'odp', id: d.id, ok: false, r: String(x.message || x) }, m.from); } }
+    };
+    s.onclose = s.onerror = () => { if (ws !== s) return; ws = null; me = ''; setTimeout(connect, back); back = Math.min(10000, back * 2); };
+  }
+  function order(d, from) {
+    if (d.t === 'czesc' || d.t === 'stan') return send(hello(), from);
+    if (d.t === 'puls') return send({ t: 'puls' }, from);
+    if (d.t === 'glos') {
+      if (T && T.tvaudiocontrol) tv(() => { if (d.level != null) T.tvaudiocontrol.setVolume(Math.round(d.level * 100)); if (d.muted != null) T.tvaudiocontrol.setMute(!!d.muted); });
+      readVol(); return state();
+    }
+    if (d.t === 'stop') { au.pause(); au.removeAttribute('src'); au.load(); PL.q = []; PL.i = -1; PL.state = 'IDLE'; send({ t: 'koniec', user: true, r: 'zatrzymano' }); awake(false); show('home'); return changed(true); }
+    if (d.t === 'bib') {
+      if (d.nr === 0) parts = { v: d.v, a: [] };
+      if (!parts || parts.v !== d.v) return;
+      parts.a[d.nr] = d.d;
+      if (parts.a.filter((x) => x != null).length < d.ile) return;
+      const l = JSON.parse(parts.a.join('')); parts = null; l.v = d.v;
+      const first = !lib; useLib(l); mem.put('bib', l);
+      for (const x of PL.q) { const y = byId.get(x.i); if (y) { x.s = y.s || ''; x.c = cover(y); x.col = y.col; x.d = y.d || x.d; } }   // kolejka mogła przyjść przed biblioteką
+      const p = PL.name && lib.p.find((y) => y.n === PL.name); if (p) PL.key = p.i; else if (PL.name === 'Wszystkie utwory') PL.key = 'all';
+      shown = 0; render(first); changed();
+      return send({ t: 'maBib', b: d.v }, from);
+    }
+    if (d.t !== 'media' || !d.m) return;
+    const m = d.m, ok = () => { if (d.id != null && d.id >= 0) send({ t: 'odp', id: d.id, ok: true, r: 'MEDIA_STATUS' }, from); };
+    if (m.type === 'LOAD') {
+      const q = m.queueData, items = (q && q.items) || [{ media: m.media }];
+      PL.q = items.map(mkMedia); PL.i = Math.max(0, Math.min((q && q.startIndex) || 0, PL.q.length - 1)); PL.sesja++; PL.mix = false; bad = 0;
+      PL.name = (q && q.name && q.name !== 'Muzyka' && q.name) || ''; const p = lib && lib.p.find((x) => x.n === PL.name); PL.key = p ? p.i : '';
+      if (q && q.repeatMode) PL.rep = q.repeatMode;
+      load(m.currentTime || (q && q.startTime) || 0, m.autoplay !== false); hideAsk(); show('now');
+    }
+    else if (!cur()) throw new Error('INVALID_MEDIA_SESSION_ID');
+    else if (m.type === 'PLAY') toggle(true);
+    else if (m.type === 'PAUSE') toggle(false);
+    else if (m.type === 'SEEK') seek(m.currentTime || 0);
+    else if (m.type === 'STOP') { au.pause(); PL.state = 'IDLE'; PL.idle = 'CANCELLED'; changed(true); }
+    else if (m.type === 'QUEUE_UPDATE') {
+      if (m.repeatMode) PL.rep = m.repeatMode;
+      if (m.currentItemId != null) { const i = PL.q.findIndex((x) => x.n === m.currentItemId); if (i >= 0) { PL.i = i; load(m.currentTime || 0, true); } }
+      else if (m.jump) step(m.jump);
+      changed(true);
+    }
+    else if (m.type === 'QUEUE_REMOVE') { const c = cur(), z = new Set(m.itemIds || []); PL.q = PL.q.filter((x) => x === c || !z.has(x.n)); PL.i = PL.q.indexOf(c); changed(true); }
+    else if (m.type === 'QUEUE_INSERT') { const n = (m.items || []).map(mkMedia), b = m.insertBefore != null ? PL.q.findIndex((x) => x.n === m.insertBefore) : -1; if (b >= 0) { PL.q.splice(b, 0, ...n); if (b <= PL.i) PL.i += n.length; } else PL.q = PL.q.concat(n); changed(true); }
+    else if (m.type !== 'GET_STATUS') throw new Error('INVALID_REQUEST');
+    ok();
+  }
+
+  // ---------------------------------------------------------------- ekran: części
+  const root = h('div', { id: 'tv' });
+  const art = (src, c, s) => { const a = h('div', { class: 'art ' + (c || '') }, ic('note', s || 40)); if (src) pic(a, src); return a; };
+  const pic = (a, src) => { if (a.__s === src) return; a.__s = src || ''; if (!src) { a.style.backgroundImage = ''; return cls(a, 'has', false); } const g = new Image(); g.onload = () => { if (a.__s === src) { a.style.backgroundImage = 'url("' + src + '")'; cls(a, 'has', true); } }; g.src = src; };
+  const eq = () => h('span', { class: 'eq' }, h('i'), h('i'), h('i'));
+  const btn = (n, s, c) => h('div', { class: 'btn ' + (c || '') }, ic(n, s));
+
+  // tło z koloru okładki: dwie warstwy przenikają się przy zmianie
+  const tints = (box, make) => { const l = [h('div', { class: box }), h('div', { class: box })]; let k = 0, last = ''; return { l, set(c) { const g = make(c); if (g === last) return; last = g; k = 1 - k; l[k].style.background = g; cls(l[k], 'on', true); cls(l[1 - k], 'on', false); } }; };
+
+  const mosaic = (ids) => {   // okładka playlisty: cztery pierwsze utwory
+    const x = ids.map((i) => byId.get(i)).filter((y) => y && y.c);
+    if (x.length < 4) return art(cover(x[0]), '', 80);
+    const a = h('div', { class: 'art mos has' }); for (let i = 0; i < 4; i++) { const p = h('i'); const s = cover(x[i]), g = new Image(); g.onload = () => { p.style.backgroundImage = 'url("' + s + '")'; }; g.src = s; a.append(p); } return a;
+  };
+  const colorOf = (ids) => { for (const i of ids) { const x = byId.get(i); if (x && x.col) return x.col; } return '#5a5a5a'; };
+
+  // ---- szyna
+  const RAIL = [['home', 'Strona główna', 'home'], ['all', 'Wszystkie utwory', 'lib'], ['now', 'Teraz gra', 'note']];
+  const rail = h('div', { id: 'rail' }, h('img', { class: 'logo', src: window.__LOGO || 'ikona.png' }), h('div', { class: 'name' }, 'FBC Muzyka'), h('ul', {}, ...RAIL.map((r) => h('li', {}, ic(r[2], 40), h('span', {}, r[1])))));
+  // ---- strona główna
+  const homeT = tints('tint', (c) => 'linear-gradient(' + shade(c, .62) + ',' + shade(c, .28) + ' 45%,#121212)');
+  const shelvesEl = h('div', { class: 'shelves' });
+  const home = h('div', { id: 'home', class: 'view' }, ...homeT.l, shelvesEl);
+  // ---- playlista
+  const listT = tints('tint', (c) => 'linear-gradient(' + shade(c, .8) + ',' + shade(c, .36) + ' 50%,#121212)');
+  const L = { left: h('div', { class: 'left' }), rows: h('div', { class: 'rows' }) };
+  const list = h('div', { id: 'list', class: 'view' }, ...listT.l, L.left, h('div', { class: 'win' }, L.rows));
+  // ---- teraz gra
+  const nowT = tints('bg', (c) => 'linear-gradient(120deg,' + shade(c, .92) + ',' + shade(c, .42) + ' 60%,' + shade(c, .2) + ')');
+  const N = {
+    from: h('p', { class: 'from cut' }), art: art('', 'main', 160), h1: h('h1'), al: h('p', { class: 'al cut' }), nx: h('p', { class: 'nx cut' }), ly: h('div'),
+    c: h('span', { class: 'c' }), d: h('span', { class: 'd' }), fill: h('i'), knob: h('span', { class: 'k' }), thin: h('i'),
+    mix: btn('shuffle', 42), prev: btn('prev', 52), play: btn('play', 58, 'big'), next: btn('next', 52), rep: btn('repeat', 42), words: btn('mic', 42), queue: btn('queue', 42),
+  };
+  N.prog = h('div', { class: 'prog' }, N.c, h('div', { class: 'b' }, N.fill), N.knob, N.d);
+  const now = h('div', { id: 'now', class: 'view' }, ...nowT.l, N.from, N.art, h('div', { class: 'txt' }, N.h1, N.al, N.nx), h('div', { class: 'ly' }, N.ly),
+    h('div', { class: 'ctl' }, N.prog, h('div', { class: 'bs' }, N.mix, N.prev, N.play, N.next, N.rep, h('div', { class: 'side' }, N.words, N.queue))), h('div', { class: 'thin' }, N.thin));
+  // ---- pasek i komunikaty
+  const B = { art: art('', '', 40), t: h('p', { class: 't cut' }), s: h('p', { class: 's cut' }), p: h('i'), ic: h('div', {}, ic('pause', 44)) };
+  const bar = h('div', { id: 'bar' }, B.art, h('div', { class: 'm' }, B.t, B.s), eq(), B.ic, h('div', { class: 'p' }, B.p));
+  const msg = h('div', { id: 'msg' });
+  const empty = h('div', { id: 'empty' }, h('img', { src: window.__LOGO || 'ikona.png' }), h('h1', {}, 'Muzyka czeka na Twoje utwory'), h('p', {}, 'Otwórz Muzykę na laptopie lub telefonie i kliknij ikonkę telewizora. Utwory i playlisty pojawią się tutaj same.'));
+  const askB = [h('span', {}, 'Zostań'), h('span', {}, 'Zamknij')];
+  const ask = h('div', { id: 'ask' }, h('div', { class: 'box' }, h('h2', {}, 'Zamknąć Muzykę?'), h('div', { class: 'bts' }, ...askB)));
+  root.append(home, list, now, rail, bar, empty, ask, msg);
+  let msgT = 0;
+  function say(t) { msg.textContent = t; cls(msg, 'on', true); clearTimeout(msgT); msgT = setTimeout(() => cls(msg, 'on', false), 4500); }
+
+  // ---------------------------------------------------------------- gdzie jesteśmy i co jest zaznaczone
+  let view = '', zone = 'main', railAt = 0, askAt = -1, lastKey = Date.now();
+  const H = { sh: [], r: 0 }, Q = { key: '', ids: [], rows: [], i: 0, at: 'list', btn: 0, btns: [] }, C = { r: 1, c: 2 };
+  const trail = [];
+  function show(v, opt) {
+    if (!lib && v !== 'now') v = 'home';
+    if (v === 'now' && !cur()) return;
+    if (view !== v) { if (view && !(opt && opt.back)) { if (view !== 'now') { trail.push(view); if (trail.length > 6) trail.shift(); } } view = v; }
+    zone = 'main'; cls(home, 'on', v === 'home'); cls(list, 'on', v === 'list'); cls(now, 'on', v === 'now');
+    if (v === 'now') { C.r = 1; C.c = 2; poke(); }
+    focus();
+  }
+  function focus() {
+    cls(rail, 'gone', view === 'now'); cls(rail, 'open', zone === 'rail');
+    const at = view === 'home' ? 0 : view === 'list' && Q.key === 'all' ? 1 : view === 'now' ? 2 : -1;
+    [...rail.querySelectorAll('li')].forEach((e, i) => { cls(e, 'f', zone === 'rail' && i === railAt); cls(e, 'cur', i === at); e.style.display = i === 2 && !cur() ? 'none' : ''; });
+    cls(bar, 'f', zone === 'bar'); cls(bar, 'on', view !== 'now' && !!cur());
+    H.sh.forEach((s, i) => {
+      cls(s.el, 'past', i < H.r); s.row.style.transform = 'translateX(' + -Math.max(0, Math.min(s.c, s.items.length - 5)) * 306 + 'px)';
+      s.items.forEach((x, k) => { cls(x.el, 'f', view === 'home' && zone === 'main' && i === H.r && k === s.c); if (Math.abs(i - H.r) < 3 && k < s.c + 9 && x.draw) { x.draw(); x.draw = null; } });
+    });
+    shelvesEl.style.transform = 'translateY(' + -H.r * 500 + 'px)';
+    const sel = H.sh[H.r] && H.sh[H.r].items[H.sh[H.r].c]; if (sel && view === 'home') homeT.set(sel.col);
+    Q.btns.forEach((b, i) => cls(b, 'f', view === 'list' && zone === 'main' && Q.at === 'btn' && i === Q.btn));
+    if (view === 'list') {
+      const top = Math.max(0, Math.min(Q.i - 3, Q.rows.length - (cur() ? 8 : 9)));
+      L.rows.style.transform = 'translateY(' + -top * 96 + 'px)';
+      Q.rows.forEach((r, i) => { cls(r.el, 'f', zone === 'main' && Q.at === 'list' && i === Q.i); if (Math.abs(i - Q.i) < 14 && r.draw) { r.draw(); r.draw = null; } });
+    }
+    const lit = view === 'now' && zone === 'main' && !quiet();
+    cls(N.prog, 'f', lit && C.r === 0);
+    ctls().forEach((b, i) => cls(b, 'f', lit && C.r === 1 && i === C.c));
+  }
+  const ctls = () => [N.mix, N.prev, N.play, N.next, N.rep].concat(words(cur() && cur().i) ? [N.words] : [], [N.queue]);
+  // ---- sterowanie na ekranie „teraz gra” znika po chwili
+  let hidT = 0;
+  const quiet = () => now.classList.contains('cicho');
+  function poke() { cls(now, 'cicho', false); clearTimeout(hidT); hidT = setTimeout(() => { if (view === 'now' && PL.state === 'PLAYING') { cls(now, 'cicho', true); C.r = 1; C.c = 2; focus(); } }, 7000); }
+
+  // ---------------------------------------------------------------- treść
+  function card(o) {
+    const a = h('div', { class: 'art' }, ic('note', 80));
+    const el = h('div', { class: 'card' }, a, h('p', { class: 't cut' }, o.t), h('p', { class: 's cut' }, o.s));
+    return { el, col: o.col, id: o.id, ok: o.ok, draw: () => { if (o.ids) { const m = mosaic(o.ids); el.replaceChild(m, el.firstChild); } else pic(a, o.src); } };
+  }
+  const song = (id, ids, name) => { const x = byId.get(id); return card({ id, t: x.t, s: x.s || '', src: cover(x), col: x.col, ok: () => playList(ids, ids.indexOf(id), name, '') }); };
+  function render(first) {
+    cls(empty, 'on', !lib); if (!lib) { view = ''; show('home'); return; }
+    const keep = H.sh.map((s) => s.c), was = H.r; H.sh = []; clear(shelvesEl);
+    const shelf = (title, items) => { if (!items.length) return; const row = h('div', { class: 'row' }, ...items.map((x) => x.el)); H.sh.push({ el: h('div', { class: 'shelf' }, h('h2', {}, title), row), row, items, c: 0 }); };
+    const pls = lib.p.filter((p) => p.ids.some((i) => byId.has(i)));
+    const list1 = [card({ t: 'Wszystkie utwory', s: utw(lib.t.length), ids: all(), col: colorOf(all()), ok: () => openList('all') })].concat(pls.map((p) => card({ t: p.n, s: utw(p.ids.length), ids: p.ids, col: colorOf(p.ids), ok: () => openList(p.i) })));
+    shelf('Playlisty', list1);
+    const ost = (mem.get('ostatnie') || []).filter((i) => byId.has(i));
+    if (ost.length > 2) shelf('Ostatnio grane', ost.map((i) => song(i, ost, 'Ostatnio grane')));
+    const nowe = lib.t.slice().sort((a, b) => String(b.ad || '').localeCompare(String(a.ad || ''))).slice(0, 20).map((x) => x.i);
+    shelf('Ostatnio dodane', nowe.map((i) => song(i, nowe, 'Ostatnio dodane')));
+    pls.slice(0, 6).forEach((p) => { const ids = p.ids.filter((i) => byId.has(i)); shelf(p.n, ids.slice(0, 20).map((i) => { const c = song(i, ids, p.n); c.ok = () => playList(ids, ids.indexOf(i), p.n, p.i); return c; })); });
+    H.sh.forEach((s, i) => { s.c = Math.min(keep[i] || 0, s.items.length - 1); shelvesEl.append(s.el); });
+    H.r = Math.min(was, H.sh.length - 1);
+    if (view === 'list' && Q.key !== 'queue') openList(Q.key, true);
+    if (first || !view) show(view || 'home'); else focus();
+    marks();
+  }
+  function openList(key, stay) {
+    const p = key === 'all' ? { n: 'Wszystkie utwory', ids: all() } : key === 'queue' ? { n: 'Kolejka', ids: PL.q.map((x) => x.i) } : lib.p.find((x) => x.i === key);
+    if (!p) return show('home');
+    const ids = key === 'queue' ? p.ids : p.ids.filter((i) => byId.has(i)), keepI = stay ? Q.i : 0;
+    Q.key = key; Q.ids = ids; Q.name = p.n; clear(L.left); clear(L.rows);
+    const sum = ids.reduce((a, i) => a + ((byId.get(i) || {}).d || 0), 0), play = btn('play', 50, 'big'), mix = btn('shuffle', 44);
+    Q.btns = key === 'queue' ? [] : [play, mix];
+    L.left.append(key === 'queue' ? art(cur() && cur().c, '', 120) : mosaic(ids), h('h1', {}, p.n), h('p', { class: 'info' }, key === 'queue' ? (PL.name ? 'Gra z: ' + PL.name : utw(PL.q.length)) : utw(ids.length) + ', ' + long(sum)), h('div', { class: 'acts' }, ...Q.btns));
+    const src = key === 'queue' ? PL.q : ids.map((i) => byId.get(i));
+    Q.rows = src.map((x, i) => {
+      const id = x.i, a = art('', '', 28), m = words(id);
+      const el = h('div', { class: 'tr' }, h('div', { class: 'n' }, String(i + 1)), a, h('div', { class: 'm' }, h('p', { class: 't cut' }, x.t), h('p', { class: 's cut' }, x.s || '')), m && h('div', { class: 'mic' }, ic('mic', 28)), h('div', { class: 'd' }, mmss(x.d)));
+      L.rows.append(el);
+      return { el, id, n: x.n, draw: () => pic(a, key === 'queue' ? x.c : cover(x)) };
+    });
+    listT.set(key === 'queue' ? (cur() && (cur().col || (byId.get(cur().i) || {}).col)) || '#5a5a5a' : colorOf(ids));
+    Q.i = Math.min(keepI, Math.max(0, Q.rows.length - 1)); Q.at = 'list'; Q.btn = 0;
+    if (!stay) { const g = key === 'queue' ? PL.i : PL.key === key && cur() ? ids.indexOf(cur().i) : -1; if (g > 0) Q.i = g; show('list'); } else focus();
+    marks();
+  }
+  // zaznacz grający utwór na listach
+  function marks() {
+    const c = cur(), id = c && c.i;
+    cls(root, 'gra-teraz', PL.state === 'PLAYING');
+    H.sh.forEach((s) => s.items.forEach((x) => cls(x.el, 'gra', !!x.id && x.id === id)));
+    Q.rows.forEach((r, i) => { const on = !!c && (r.n ? r.n === c.n : r.id === id); if (r.on === on) return; r.on = on; cls(r.el, 'gra', on); const n = r.el.firstChild; clear(n); n.append(on ? eq() : String(i + 1)); });
+    if (Q.btns[0]) setIc(Q.btns[0], c && PL.key === Q.key && PL.state !== 'PAUSED' && PL.state !== 'IDLE' ? 'pause' : 'play');
+    if (Q.btns[1]) cls(Q.btns[1], 'lit', PL.mix && PL.key === Q.key);
+  }
+
+  // ---------------------------------------------------------------- odświeżanie po każdej zmianie w odtwarzaczu
+  let shown = 0, noWords = !!mem.get('bezSlow');
+  function changed(full) {
+    const c = cur(), id = c && c.i;
+    if (c && c.n !== shown) {
+      shown = c.n; const x = byId.get(id) || {};
+      N.h1.textContent = c.t; cls(N.h1, 'long', c.t.length > 34); N.al.textContent = c.s; pic(N.art, c.c); nowT.set(c.col || x.col || '#565656');
+      B.t.textContent = c.t; B.s.textContent = c.s; pic(B.art, c.c); fillWords(id);
+      if (view === 'now') poke();
+    }
+    if (!c) { shown = 0; if (view === 'now') show('home', { back: true }); }
+    if (c) {
+      const n = PL.rep === 'REPEAT_SINGLE' ? c : PL.q[PL.i + 1] || (PL.rep === 'REPEAT_OFF' ? null : PL.q[0]);
+      clear(N.nx); if (n && n !== c) N.nx.append('Następny: ', h('b', {}, n.t));
+      clear(N.from); if (PL.name) N.from.append(PL.key && PL.key !== 'all' ? 'Gra z playlisty ' : 'Gra z: ', h('b', {}, PL.name)); else N.from.append('Teraz gra');
+      setIc(N.play, PL.state === 'PAUSED' || PL.state === 'IDLE' ? 'play' : 'pause'); setIc(B.ic, PL.state === 'PAUSED' || PL.state === 'IDLE' ? 'play' : 'pause');
+      const sp = N.play.querySelector('.spin'); if (PL.state === 'BUFFERING' && !sp) spinT = spinT || setTimeout(() => { spinT = 0; if (PL.state === 'BUFFERING') { N.play.append(h('i', { class: 'spin' })); N.play.firstChild.style.opacity = 0; } }, 700); else if (PL.state !== 'BUFFERING' && sp) { sp.remove(); N.play.firstChild.style.opacity = ''; }
+      cls(N.mix, 'lit', PL.mix); cls(N.rep, 'lit', PL.rep !== 'REPEAT_OFF'); setIc(N.rep, PL.rep === 'REPEAT_SINGLE' ? 'repeat1' : 'repeat');
+      cls(N.words, 'lit', !noWords); N.words.style.display = words(id) ? '' : 'none'; cls(now, 'slowa', !!words(id) && !noWords);
+    }
+    if (PL.state === 'PAUSED' && view === 'now') { cls(now, 'cicho', false); }
+    awake(PL.state === 'PLAYING' || PL.state === 'BUFFERING');
+    if (full && view === 'list' && Q.key === 'queue') openList('queue', true);
+    marks(); focus(); tick();
+    send({ t: 'media', s: media(full) });
+    if (full) remember();
+  }
+  let spinT = 0;
+
+  // ---------------------------------------------------------------- tekst piosenki
+  const W = { id: '', l: [], at: -1, el: [] };
+  function fillWords(id) {
+    W.id = id; W.l = []; W.at = -2; W.el = []; clear(N.ly); N.ly.style.transform = 'translateY(230px)';
+    const w = words(id); if (!w) return;
+    let end = 0;
+    for (const x of w.l) {
+      if (x[0] - end > (W.l.length ? 7 : 4)) W.l.push({ a: end + (W.l.length ? .6 : 0), b: x[0] - .35, gap: true });
+      W.l.push({ a: x[0], b: x[1], w: x[2], bg: x[3] }); end = x[1];
+    }
+    for (const x of W.l) {
+      const p = h('p', { class: x.gap ? 'gap' : x.bg ? 'bg2' : '' }); x.s = [];
+      if (x.gap) { p.textContent = '•••'; } else x.w.forEach((y, k) => { if (k && !/-$/.test(x.w[k - 1][2])) p.append(' '); const s = h('span', {}, y[2]); p.append(s); x.s.push(s); });
+      N.ly.append(p); W.el.push(p);
+    }
+  }
+  function drawWords(t) {
+    if (!W.l.length || view !== 'now' || noWords) return;
+    let i = -1; for (let k = 0; k < W.l.length; k++) if (W.l[k].a <= t + .12) i = k; else break;
+    if (i !== W.at) {
+      W.at = i;
+      W.el.forEach((p, k) => { cls(p, 'cur', k === i); cls(p, 'old', k < i); });
+      const p = W.el[Math.max(0, i)]; N.ly.style.transform = 'translateY(' + (230 - p.offsetTop) + 'px)';
+    }
+    const x = W.l[i]; if (!x || x.gap) return;
+    x.w.forEach((y, k) => { const on = y[0] <= t + .05; if (x.s[k].__on !== on) { x.s[k].__on = on; cls(x.s[k], 'y', on); } });
+  }
+
+  // ---------------------------------------------------------------- zegar
+  function tick() {
+    const d = dur(), t = pos(), f = d ? Math.min(1, t / d) : 0, x = 'scaleX(' + f.toFixed(4) + ')';
+    if (view === 'now') { N.fill.style.transform = N.thin.style.transform = x; N.knob.style.marginLeft = f * 1420 - 12 + 'px'; const a = mmss(t), b = mmss(d); if (N.c.textContent !== a) N.c.textContent = a; if (N.d.textContent !== b) N.d.textContent = b; }
+    else B.p.style.transform = x;
+  }
+  setInterval(tick, 500);
+  (function frame() { if (view === 'now' && W.l.length && PL.state === 'PLAYING') drawWords(pos()); requestAnimationFrame(frame); })();
+  setInterval(() => { if (PL.state === 'PLAYING') send({ t: 'media', s: media(false) }); }, 10000);
+  setInterval(() => { if (PL.state === 'PLAYING' && view !== 'now' && askAt < 0 && Date.now() - lastKey > 60000) show('now'); }, 5000);   // jak w Spotify: po chwili wraca ekran utworu
+
+  // ---------------------------------------------------------------- pilot
+  function hideAsk() { askAt = -1; cls(ask, 'on', false); }
+  function showAsk() { askAt = 0; cls(ask, 'on', true); askB.forEach((b, i) => cls(b, 'f', i === 0)); }
+  const leave = () => { send({ t: 'koniec', user: false, r: 'zamknięty na telewizorze' }); setTimeout(() => { if (T) tv(() => T.application.getCurrentApplication().exit()); else console.log('koniec'); }, 150); };
+  function key(k) {
+    lastKey = Date.now();
+    if (k === 'pp') return pokeNow(), toggle(); if (k === 'play') return pokeNow(), toggle(true); if (k === 'pause' || k === 'stop') return pokeNow(), toggle(false);
+    if (k === 'nx') return pokeNow(), step(1); if (k === 'pv') return pokeNow(), step(-1); if (k === 'ff') return pokeNow(), seek(pos() + 10); if (k === 'rw') return pokeNow(), seek(pos() - 10);
+    if (askAt >= 0) {
+      if (k === 'left' || k === 'right') { askAt = k === 'right' ? 1 : 0; askB.forEach((b, i) => cls(b, 'f', i === askAt)); }
+      else if (k === 'ok') { const x = askAt; hideAsk(); if (x === 1) leave(); } else if (k === 'back') hideAsk();
+      return;
+    }
+    if (!lib && view !== 'now') { if (k === 'back') showAsk(); return; }
+    if (zone === 'rail') return keyRail(k);
+    if (zone === 'bar') { if (k === 'ok' || k === 'right') show('now'); else if (k === 'up' || k === 'back') { zone = 'main'; focus(); } else if (k === 'left') { zone = 'rail'; railAt = 2; focus(); } return; }
+    if (view === 'home') return keyHome(k); if (view === 'list') return keyList(k); if (view === 'now') return keyNow(k);
+  }
+  const pokeNow = () => { if (view === 'now') poke(); };
+  const openRail = () => { zone = 'rail'; railAt = view === 'list' && Q.key === 'all' ? 1 : 0; focus(); };
+  function keyRail(k) {
+    const n = cur() ? 3 : 2;
+    if (k === 'up') railAt = Math.max(0, railAt - 1); else if (k === 'down') railAt = Math.min(n - 1, railAt + 1);
+    else if (k === 'right') zone = 'main'; else if (k === 'back') return showAsk();
+    else if (k === 'ok') { if (railAt === 0) { H.r = 0; return show('home'); } if (railAt === 1) return openList('all'); return show('now'); }
+    focus();
+  }
+  function keyHome(k) {
+    const s = H.sh[H.r];
+    if (k === 'left') { if (!s.c) return openRail(); s.c--; } else if (k === 'right') s.c = Math.min(s.items.length - 1, s.c + 1);
+    else if (k === 'up') { if (H.r) H.r--; } else if (k === 'down') { if (H.r < H.sh.length - 1) H.r++; else if (cur()) zone = 'bar'; }
+    else if (k === 'ok') return s.items[s.c].ok();
+    else if (k === 'back') { if (H.r || s.c) { H.r = 0; H.sh[0].c = 0; } else return showAsk(); }
+    focus();
+  }
+  function keyList(k) {
+    if (k === 'back') { const p = trail.pop(); return Q.key === 'queue' && cur() ? show('now') : show(p === 'list' || !p ? 'home' : p, { back: true }); }
+    if (Q.at === 'btn') {
+      if (k === 'left') { if (!Q.btn) return openRail(); Q.btn--; } else if (k === 'right') { if (Q.btn < Q.btns.length - 1) Q.btn++; else Q.at = 'list'; }
+      else if (k === 'ok') { if (Q.btn === 1) return playList(Q.ids, null, Q.name, Q.key, true); if (cur() && PL.key === Q.key) return toggle(); return playList(Q.ids, 0, Q.name, Q.key); }
+    } else {
+      if (k === 'left') { if (Q.btns.length) Q.at = 'btn'; else return openRail(); }
+      else if (k === 'up') Q.i = Math.max(0, Q.i - 1); else if (k === 'down') { if (Q.i < Q.rows.length - 1) Q.i++; else if (cur()) zone = 'bar'; }
+      else if (k === 'ok' && Q.rows[Q.i]) { if (Q.key === 'queue') { PL.i = Q.i; load(0, true); return show('now'); } return playList(Q.ids, Q.i, Q.name, Q.key); }
+    }
+    focus();
+  }
+  let seekT = 0, seekTo = 0;
+  function keyNow(k) {
+    if (k === 'back') { const p = trail.pop(); return show(p || 'home', { back: true }); }
+    if (quiet()) { poke(); if (k === 'ok') return toggle(); C.r = 1; C.c = 2; return focus(); }
+    poke();
+    if (k === 'up') C.r = 0; else if (k === 'down') { if (C.r === 0) C.r = 1; else return openList('queue'); }
+    else if (C.r === 0) {
+      if (k === 'ok') return toggle();
+      // kolejne naciśnięcia sumują się; przewinięcie rusza po krótkiej chwili
+      const d = k === 'right' ? 10 : -10; seekTo = Math.max(0, Math.min(dur() - 2, (seekT ? seekTo : pos()) + d));
+      clearTimeout(seekT); seekT = setTimeout(() => { seekT = 0; seek(seekTo); }, 350);
+      const f = dur() ? seekTo / dur() : 0; N.fill.style.transform = 'scaleX(' + f + ')'; N.knob.style.marginLeft = f * 1420 - 12 + 'px'; N.c.textContent = mmss(seekTo); return;
+    }
+    else {
+      const l = ctls();
+      if (k === 'left') C.c = Math.max(0, C.c - 1); else if (k === 'right') C.c = Math.min(l.length - 1, C.c + 1);
+      else if (k === 'ok') {
+        const b = l[C.c];
+        if (b === N.play) return toggle(); if (b === N.prev) return step(-1); if (b === N.next) return step(1); if (b === N.mix) return mixRest(!PL.mix);
+        if (b === N.rep) { PL.rep = PL.rep === 'REPEAT_OFF' ? 'REPEAT_ALL' : PL.rep === 'REPEAT_ALL' ? 'REPEAT_SINGLE' : 'REPEAT_OFF'; return changed(true); }
+        if (b === N.words) { noWords = !noWords; mem.put('bezSlow', noWords); W.at = -2; changed(); return drawWords(pos()); }
+        return openList('queue');
+      }
+    }
+    focus();
+  }
+  const KEYS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok', 10009: 'back', 27: 'back', 8: 'back', 10252: 'pp', 415: 'play', 19: 'pause', 413: 'stop', 417: 'ff', 412: 'rw', 10233: 'nx', 10232: 'pv' };
+  addEventListener('keydown', (e) => { const k = KEYS[e.keyCode]; if (!k) return; e.preventDefault(); try { key(k); } catch (x) { console.error('pilot', k, x); } });
+  if (T && T.tvinputdevice) for (const n of ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaRewind', 'MediaFastForward', 'MediaTrackPrevious', 'MediaTrackNext']) tv(() => T.tvinputdevice.registerKey(n));
+
+  // Przejście na inną aplikację lub HDMI: telewizor i tak wstrzymuje aplikację, więc zatrzymujemy grzecznie i po powrocie gramy dalej.
+  let paused = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (PL.state === 'PLAYING' || PL.state === 'BUFFERING') { paused = true; toggle(false); } }
+    else { if (paused) { paused = false; toggle(true); } if (!ws || ws.readyState > 1) connect(); else send(hello()); }
+  });
+
+  // ---------------------------------------------------------------- start
+  useLib(mem.get('bib'));
+  const old = mem.get('stan');
+  if (lib && old && old.q && old.q.length) { PL.q = old.q.map(mk).filter(Boolean); PL.i = Math.max(0, Math.min(old.i, PL.q.length - 1)); PL.rep = old.rep || 'REPEAT_ALL'; PL.mix = !!old.mix; PL.name = old.name || ''; PL.key = old.key || ''; if (PL.q.length) PL.state = 'PAUSED'; }
+  document.body.append(root);
+  const st = document.getElementById('start'); if (st) st.remove();
+  render(true); if (cur()) changed(false);
+  connect();
+  window.__fbc = { WER, PL, key, order, hello, get view() { return view; }, get zone() { return zone; }, get lib() { return lib; } };
+})();

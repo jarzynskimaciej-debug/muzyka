@@ -26,7 +26,8 @@ const CC = { CAST_STATE_CHANGED: 'caststatechanged', SESSION_STATE_CHANGED: 'ses
 
 // open(co): otwiera w aplikacji wybór telewizora ('wybierz' albo 'ostatni'); link(tak): aplikacja właśnie łączy się ponownie
 // razem(o): wiadomości wspólnego słuchania (razem.js); known(wersja): aplikacja się odezwała
-export function createMost({ open, link, razem, known }) {
+// own(o): po drugiej stronie jest nasza aplikacja na telewizorze Samsung (tv/samsung), a nie odbiornik Google
+export function createMost({ open, link, razem, known, own }) {
   let port = null, no = 1, session = null, md = null, base = 0, baseAt = 0, pick = null, linking = false;
   const waiting = new Map(), vol = { level: 1, muted: false, fixed: false };
   const send = (o) => { try { port.postMessage(JSON.stringify(o)); } catch (e) { console.warn('most', e); } };
@@ -131,6 +132,7 @@ export function createMost({ open, link, razem, known }) {
     if (o.t === 'razem') return void (razem && razem(o));
     if (o.t === 'czesc') return hello();
     if (o.t === 'stan') {
+      if (own) own(o);
       Object.assign(vol, { level: o.level == null ? 1 : o.level, muted: !!o.muted, fixed: !!o.fixed });
       if (!o.on) return stop();
       if (!session) return start(o);
@@ -139,6 +141,7 @@ export function createMost({ open, link, razem, known }) {
     else if (o.t === 'odp') { const f = waiting.get(o.id); if (f) f(o); }
     else if (o.t === 'koniec') stop();
     else if (o.t === 'anulowano') picked('cancel');
+    else if ((o.t === 'maBib' || o.t === 'instrukcja') && own) own(o);
   }
   // Po powrocie do aplikacji pytamy o stan. Cisza = system zamknął aplikację w tle i trzeba połączyć się od nowa.
   let heard = 0, probe = 0;
