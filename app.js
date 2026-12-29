@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.8.8';
-import { createTV, castable } from './tv.js?v=1.8.8';
-import { createLyrics } from './teksty.js?v=1.8.8';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.8';
+import * as K from './crypto.js?v=1.8.9';
+import { createTV, castable } from './tv.js?v=1.8.9';
+import { createLyrics } from './teksty.js?v=1.8.9';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.9';
 
-const VERSION = '1.8.8';
+const VERSION = '1.8.9';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -644,7 +644,11 @@ async function boot() {
   await enterApp();
 }
 
-async function znaneTv() { const l = PROG && await DB.get('kv', 'tvznane'); if (l && l.tv) progTv({ t: 'znane', l: l.tv }); }
+async function znaneTv() {
+  const l = PROG && await DB.get('kv', 'tvznane'); if (!l || !l.tv) return;
+  progTv({ t: 'znane', l: l.tv });
+  setTimeout(() => { if (!S.progV && !S.progStary) { S.progStary = true; renderAll(); } }, 6000);   // program do 1.4 nie odpowiada i sam się nie zaktualizuje
+}
 async function enterApp() {
   await loadLocal();
   znaneTv();
@@ -1664,6 +1668,8 @@ function viewHome() {
   return h('div', { class: 'view home', 'data-tint': curId || recent[0] || '', style: { '--tint': curId || recent[0] ? colorOf(curId || recent[0]) : '#2a2a2a' } },
     h('h1', { class: 'greet' }, greeting()),
     wgrBox('w-home'),
+    S.progStary ? h('div', { class: 'wgr w-home nowy-prog' }, h('b', {}, 'Jest nowsza wersja programu'), h('p', {}, 'Włącza telewizor także z tego komputera i od teraz aktualizuje się sama.'),
+      h('div', {}, h('a', { class: 'pill sm', href: 'Muzyka.exe', download: 'Muzyka.exe', onclick: () => setTimeout(() => sheet('Pobieram nową wersję', [h('ol', { class: 'win-steps' }, h('li', {}, 'Otwórz pobrany plik ', h('b', {}, 'Muzyka.exe'), ' (okienko pobierania u góry po prawej).'), h('li', {}, 'Gdy Windows ostrzeże o nieznanym programie, wybierz ', h('b', {}, 'Więcej informacji'), ' → ', h('b', {}, 'Uruchom mimo to'), '.'), h('li', {}, 'Kliknij ', h('b', {}, 'Zaktualizuj'), '. Muzyka po chwili sama uruchomi się od nowa, hasło i piosenki zostają.'))]), 300) }, ic('dl', 18), 'Zaktualizuj program'))) : null,
     h('div', { class: 'near', id: 'near' }),
     h('div', { class: 'quick' }, tiles),
     empty ? emptyLib() : null,
@@ -1974,7 +1980,8 @@ if (PROG) PROG.addEventListener('message', ({ data }) => {
   if (data === 'toggle') toggle(); else if (data === 'next') next(true); else if (data === 'prev') prev();
   else if (typeof data === 'string' && data.startsWith('tv ')) {
     const o = JSON.parse(data.slice(3));
-    if (o.t === 'info') toast(o.txt);
+    if (o.t === 'program') { S.progV = o.wersja; if (S.progStary) { S.progStary = false; renderAll(); } }
+    else if (o.t === 'info') toast(o.txt);
     else if (o.t === 'lista') sheet('Wybierz telewizor', h('div', { class: 'acts' }, o.l.map((x) => act('tv', x.nazwa + (x.model && x.model !== x.nazwa ? ' (' + x.model + ')' : ''), () => linkTV(x.id)))));
     else if (window.__port.onmessage) window.__port.onmessage({ data: data.slice(3) });
   }

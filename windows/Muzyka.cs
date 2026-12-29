@@ -20,7 +20,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Muzyka")]
 [assembly: AssemblyProduct("Muzyka")]
 [assembly: AssemblyCompany("FB Control")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 
 static class Program {
@@ -152,6 +152,7 @@ class Okno : Form {
       c.WebMessageReceived += (s, e) => { if (!Nasza(e.Source)) return; try { OdStrony(e.TryGetWebMessageAsString()); } catch (Exception x) { Program.Dziennik("wiadomość: " + x.Message); } };
       c.ProcessFailed += (s, e) => { Program.Dziennik("silnik stanął: " + e.ProcessFailedKind); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) c.Reload(); };
       tv = new Telewizor(Path.Combine(Program.Katalog, "telewizor.json"), o => { string j = "tv " + Js.Pisz(o); try { BeginInvoke((Action)(() => DoStrony(j))); } catch { } }, Program.Dziennik);
+      Telewizor.Wersja = Assembly.GetExecutingAssembly().GetName().Version.ToString();
       tv.Start();
       c.Navigate(Program.Strona);
     }

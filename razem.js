@@ -3,7 +3,7 @@
 // kluczem z biblioteki, więc zobaczy je i dołączy tylko ktoś z tym samym hasłem, a i tak dopiero po zgodzie gospodarza.
 // Gospodarz gra (na telefonie albo na telewizorze). Gość ma u siebie te same przyciski, kolejkę i tekst, a jego ruchy wykonuje gospodarz.
 // Dla app.js gość wygląda jak telewizor: ten sam zestaw pól i funkcji co w tv.js.
-import * as K from './crypto.js?v=1.8.8';
+import * as K from './crypto.js?v=1.8.9';
 
 const te = new TextEncoder(), td = new TextDecoder();
 const GONE = 9000;            // tyle bez ogłoszenia i osoba znika z listy

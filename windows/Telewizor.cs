@@ -511,6 +511,7 @@ sealed class Telewizor {
   Tv[] znane = new Tv[0];   // telewizory z biblioteki (data/tv.enc): dzięki nim nowy komputer obudzi telewizor, którego jeszcze nigdy nie widział
   Tv moj; string sesja; DateTime czas; IPolaczenie st; Wyj wyj; volatile bool czeka, klika; D instrukcja; bool laczy; int szuka, nrLaczenia; long chce;
   const long MaxSzukania = 12 * 3600000L;
+  public static string Wersja = "";
 
   public Telewizor(string plik, Action<D> doStrony, Action<string> log) {
     this.plik = plik; this.doStrony = doStrony; this.log = log;
@@ -539,6 +540,7 @@ sealed class Telewizor {
     else if (t == "znane") {
       Tv[] l = Js.Tab(o, "l").OfType<D>().Select(Tv.Z).Where(x => x != null && x.Mac.Count > 0).ToArray();
       lock (klucz) { znane = l; Tv z = moj == null ? null : l.FirstOrDefault(x => x.Id == moj.Id); if (z != null) moj.Mac = moj.Mac.Union(z.Mac).ToList(); }
+      doStrony(new D { { "t", "program" }, { "wersja", Wersja } });   // strona wie, że program jest nowy; starszym (do 1.4) proponuje aktualizację
     }
     else if (t == "zapomnij") { lock (klucz) { moj = null; sesja = null; } try { File.Delete(plik); } catch { } }
     else if (s != null) {
