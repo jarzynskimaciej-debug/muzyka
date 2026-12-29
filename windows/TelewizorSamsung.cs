@@ -177,7 +177,7 @@ sealed class Samsungowy : IPolaczenie {
       w.DoStrony(d); w.Zmiana();
     }
     else if (t == "koniec") { przezNas = Js.Tak(d, "user"); throw new KoniecEx(Js.Te(d, "r")); }
-    else if (t != "puls") w.DoStrony(d);
+    else if (t != "puls") { if (t == "noc") lock (klucz) stan["noc"] = Js.X(d, "on"); w.DoStrony(d); }
   }
   void Nadaj(D d) {
     Gniazdo x = g; if (x == null) return;

@@ -164,3 +164,24 @@ html,body{overflow:hidden;background:#000}
 #ask .bts{display:flex;justify-content:center;margin-top:44px}
 #ask .bts span{padding:22px 52px;border-radius:50px;font-weight:700;font-size:30px;margin:0 14px;background:#3d3d3d}
 #ask .bts span.f{background:#fff;color:#000}
+
+/* ---- tryb nocny: czarno, tylko przygaszony, ciepły tekst */
+#now .nocT{display:none}
+.noc #now{background:#000}
+.noc #now .bg,.noc #now .from,.noc #now .art.main,.noc #now .txt,.noc #now .thin{display:none}
+.noc #now .ly{left:160px;top:200px;width:1600px;height:600px;text-align:center;-webkit-mask-image:linear-gradient(transparent,#000 24%,#000 74%,transparent)}
+.noc #now.maslowa .ly{opacity:1}
+.noc #now .ly div{width:1600px}
+.noc #now .ly p{font-size:54px;font-weight:700;letter-spacing:-.005em;color:rgba(255,214,170,.1)}
+.noc #now .ly p.old{color:rgba(255,214,170,.07)}
+.noc #now .ly p.cur{color:rgba(255,214,170,.24)}
+.noc #now .ly p.cur span.y{color:rgba(255,214,170,.62)}
+.noc #now .nocT{display:block;position:absolute;left:160px;top:450px;width:1600px;text-align:center}
+.noc #now.maslowa .nocT{display:none}
+.noc .nocT p:first-child{font-weight:700;font-size:50px;color:rgba(255,214,170,.36)}
+.noc .nocT p+p{font-size:30px;margin-top:12px!important;color:rgba(255,214,170,.18)}
+.noc #now .ctl{background:none}
+.noc #now:not(.cicho) .ctl{opacity:.38}
+.noc #now .bs .btn.big{background:rgba(255,214,170,.5)}
+.noc #now .bs .btn.big.f{background:rgba(255,214,170,.8);box-shadow:none}
+.noc #msg{background:#000;color:rgba(255,214,170,.5)}

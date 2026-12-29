@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.0';
+  const WER = '1.1';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -20,6 +20,7 @@
     lib: 'M4 3h2.6v18H4zm5 0h2.6v18H9zm4.9.7l2.5-.7 5 17.3-2.5.7z',
     note: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
     mic: 'M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
+    moon: 'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z',
     queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
   };
 
@@ -151,7 +152,7 @@
     if (full) { const a = Math.max(0, Math.min(PL.i - 10, PL.q.length - 60)); o.items = PL.q.slice(a, a + 60).map(one); }
     return o;
   };
-  const hello = () => ({ t: 'stan', on: true, laczy: false, tv: WER, bib: lib ? lib.v : '', level: VOL.level, muted: VOL.muted, fixed: VOL.fixed, media: media(true) || undefined });
+  const hello = () => ({ t: 'stan', on: true, laczy: false, tv: WER, bib: lib ? lib.v : '', noc, level: VOL.level, muted: VOL.muted, fixed: VOL.fixed, media: media(true) || undefined });
   const state = () => send({ t: 'glos', level: VOL.level, muted: VOL.muted, fixed: VOL.fixed });
   function connect() {
     let s; try { s = ws = new WebSocket(KANAL); } catch (e) { return void setTimeout(connect, 5000); }
@@ -166,6 +167,8 @@
   function order(d, from) {
     if (d.t === 'czesc' || d.t === 'stan') return send(hello(), from);
     if (d.t === 'puls') return send({ t: 'puls' }, from);
+    if (d.t === 'noc') return night(!!d.on);
+    if (d.t === 'odswiez') { mem.put('wroc', { t: pos(), gra: PL.state === 'PLAYING' || PL.state === 'BUFFERING', noc, at: Date.now() }); return location.reload(); }   // nowa wersja ekranu bez zamykania Muzyki
     if (d.t === 'glos') {
       if (T && T.tvaudiocontrol) tv(() => { if (d.level != null) T.tvaudiocontrol.setVolume(Math.round(d.level * 100)); if (d.muted != null) T.tvaudiocontrol.setMute(!!d.muted); });
       readVol(); return state();
@@ -227,7 +230,7 @@
   const colorOf = (ids) => { for (const i of ids) { const x = byId.get(i); if (x && x.col) return x.col; } return '#5a5a5a'; };
 
   // ---- szyna
-  const RAIL = [['home', 'Strona główna', 'home'], ['all', 'Wszystkie utwory', 'lib'], ['now', 'Teraz gra', 'note']];
+  const RAIL = [['home', 'Strona główna', 'home'], ['all', 'Wszystkie utwory', 'lib'], ['now', 'Teraz gra', 'note'], ['noc', 'Tryb nocny', 'moon']];
   const rail = h('div', { id: 'rail' }, h('img', { class: 'logo', src: window.__LOGO || 'ikona.png' }), h('div', { class: 'name' }, 'FBC Muzyka'), h('ul', {}, ...RAIL.map((r) => h('li', {}, ic(r[2], 40), h('span', {}, r[1])))));
   // ---- strona główna
   const homeT = tints('tint', (c) => 'linear-gradient(' + shade(c, .62) + ',' + shade(c, .28) + ' 45%,#121212)');
@@ -242,11 +245,11 @@
   const N = {
     from: h('p', { class: 'from cut' }), art: art('', 'main', 160), h1: h('h1'), al: h('p', { class: 'al cut' }), nx: h('p', { class: 'nx cut' }), ly: h('div'),
     c: h('span', { class: 'c' }), d: h('span', { class: 'd' }), fill: h('i'), knob: h('span', { class: 'k' }), thin: h('i'),
-    mix: btn('shuffle', 42), prev: btn('prev', 52), play: btn('play', 58, 'big'), next: btn('next', 52), rep: btn('repeat', 42), words: btn('mic', 42), queue: btn('queue', 42),
+    mix: btn('shuffle', 42), prev: btn('prev', 52), play: btn('play', 58, 'big'), next: btn('next', 52), rep: btn('repeat', 42), words: btn('mic', 42), moon: btn('moon', 42), night: h('div', { class: 'nocT' }, h('p'), h('p')), queue: btn('queue', 42),
   };
   N.prog = h('div', { class: 'prog' }, N.c, h('div', { class: 'b' }, N.fill), N.knob, N.d);
-  const now = h('div', { id: 'now', class: 'view' }, ...nowT.l, N.from, N.art, h('div', { class: 'txt' }, N.h1, N.al, N.nx), h('div', { class: 'ly' }, N.ly),
-    h('div', { class: 'ctl' }, N.prog, h('div', { class: 'bs' }, N.mix, N.prev, N.play, N.next, N.rep, h('div', { class: 'side' }, N.words, N.queue))), h('div', { class: 'thin' }, N.thin));
+  const now = h('div', { id: 'now', class: 'view' }, ...nowT.l, N.from, N.art, h('div', { class: 'txt' }, N.h1, N.al, N.nx), h('div', { class: 'ly' }, N.ly), N.night,
+    h('div', { class: 'ctl' }, N.prog, h('div', { class: 'bs' }, N.mix, N.prev, N.play, N.next, N.rep, h('div', { class: 'side' }, N.words, N.moon, N.queue))), h('div', { class: 'thin' }, N.thin));
   // ---- pasek i komunikaty
   const B = { art: art('', '', 40), t: h('p', { class: 't cut' }), s: h('p', { class: 's cut' }), p: h('i'), ic: h('div', {}, ic('pause', 44)) };
   const bar = h('div', { id: 'bar' }, B.art, h('div', { class: 'm' }, B.t, B.s), eq(), B.ic, h('div', { class: 'p' }, B.p));
@@ -267,13 +270,13 @@
     if (v === 'now' && !cur()) return;
     if (view !== v) { if (view && !(opt && opt.back)) { if (view !== 'now') { trail.push(view); if (trail.length > 6) trail.shift(); } } view = v; }
     zone = 'main'; cls(home, 'on', v === 'home'); cls(list, 'on', v === 'list'); cls(now, 'on', v === 'now');
-    if (v === 'now') { C.r = 1; C.c = 2; poke(); }
+    if (v === 'now') { C.r = 1; C.c = 2; if (noc) hide(); else poke(); }
     focus();
   }
   function focus() {
     cls(rail, 'gone', view === 'now'); cls(rail, 'open', zone === 'rail');
     const at = view === 'home' ? 0 : view === 'list' && Q.key === 'all' ? 1 : view === 'now' ? 2 : -1;
-    [...rail.querySelectorAll('li')].forEach((e, i) => { cls(e, 'f', zone === 'rail' && i === railAt); cls(e, 'cur', i === at); e.style.display = i === 2 && !cur() ? 'none' : ''; });
+    [...rail.querySelectorAll('li')].forEach((e, i) => { cls(e, 'f', zone === 'rail' && i === railAt); cls(e, 'cur', i === at); e.style.display = i >= 2 && !cur() ? 'none' : ''; });
     cls(bar, 'f', zone === 'bar'); cls(bar, 'on', view !== 'now' && !!cur());
     H.sh.forEach((s, i) => {
       cls(s.el, 'past', i < H.r); s.row.style.transform = 'translateX(' + -Math.max(0, Math.min(s.c, s.items.length - 5)) * 306 + 'px)';
@@ -291,11 +294,20 @@
     cls(N.prog, 'f', lit && C.r === 0);
     ctls().forEach((b, i) => cls(b, 'f', lit && C.r === 1 && i === C.c));
   }
-  const ctls = () => [N.mix, N.prev, N.play, N.next, N.rep].concat(words(cur() && cur().i) ? [N.words] : [], [N.queue]);
+  const ctls = () => [N.mix, N.prev, N.play, N.next, N.rep].concat(words(cur() && cur().i) && !noc ? [N.words] : [], [N.moon, N.queue]);
   // ---- sterowanie na ekranie „teraz gra” znika po chwili
   let hidT = 0;
   const quiet = () => now.classList.contains('cicho');
-  function poke() { cls(now, 'cicho', false); clearTimeout(hidT); hidT = setTimeout(() => { if (view === 'now' && PL.state === 'PLAYING') { cls(now, 'cicho', true); C.r = 1; C.c = 2; focus(); } }, 7000); }
+  const hide = () => { clearTimeout(hidT); cls(now, 'cicho', true); C.r = 1; C.c = 2; focus(); };
+  function poke() { cls(now, 'cicho', false); clearTimeout(hidT); hidT = setTimeout(() => { if (view === 'now' && (noc || PL.state === 'PLAYING')) hide(); }, noc ? 5000 : 7000); }
+  // ---- tryb nocny: czarny ekran i tylko przygaszony tekst (przy utworze bez słów sam tytuł). Wstecz wyłącza. Po ponownym otwarciu Muzyki jest wyłączony.
+  let noc = false;
+  function night(on) {
+    if (on && !cur()) return;
+    noc = on; cls(root, 'noc', on); cls(N.moon, 'lit', on); W.at = -2;
+    if (on) { hideAsk(); if (view === 'now') hide(); else show('now'); say('Tryb nocny. Wstecz wyłącza.'); } else { cls(msg, 'on', false); if (view === 'now') poke(); }
+    changed(); drawWords(pos()); send({ t: 'noc', on });
+  }
 
   // ---------------------------------------------------------------- treść
   function card(o) {
@@ -360,8 +372,10 @@
       shown = c.n; const x = byId.get(id) || {};
       N.h1.textContent = c.t; cls(N.h1, 'long', c.t.length > 34); N.al.textContent = c.s; pic(N.art, c.c); nowT.set(c.col || x.col || '#565656');
       B.t.textContent = c.t; B.s.textContent = c.s; pic(B.art, c.c); fillWords(id);
-      if (view === 'now') poke();
+      N.night.children[0].textContent = c.t; N.night.children[1].textContent = c.s;
+      if (view === 'now' && !noc) poke();
     }
+    if (!c && noc) { noc = false; cls(root, 'noc', false); cls(N.moon, 'lit', false); send({ t: 'noc', on: false }); }
     if (!c) { shown = 0; if (view === 'now') show('home', { back: true }); }
     if (c) {
       const n = PL.rep === 'REPEAT_SINGLE' ? c : PL.q[PL.i + 1] || (PL.rep === 'REPEAT_OFF' ? null : PL.q[0]);
@@ -370,9 +384,9 @@
       setIc(N.play, PL.state === 'PAUSED' || PL.state === 'IDLE' ? 'play' : 'pause'); setIc(B.ic, PL.state === 'PAUSED' || PL.state === 'IDLE' ? 'play' : 'pause');
       const sp = N.play.querySelector('.spin'); if (PL.state === 'BUFFERING' && !sp) spinT = spinT || setTimeout(() => { spinT = 0; if (PL.state === 'BUFFERING') { N.play.append(h('i', { class: 'spin' })); N.play.firstChild.style.opacity = 0; } }, 700); else if (PL.state !== 'BUFFERING' && sp) { sp.remove(); N.play.firstChild.style.opacity = ''; }
       cls(N.mix, 'lit', PL.mix); cls(N.rep, 'lit', PL.rep !== 'REPEAT_OFF'); setIc(N.rep, PL.rep === 'REPEAT_SINGLE' ? 'repeat1' : 'repeat');
-      cls(N.words, 'lit', !noWords); N.words.style.display = words(id) ? '' : 'none'; cls(now, 'slowa', !!words(id) && !noWords);
+      cls(N.words, 'lit', !noWords); N.words.style.display = words(id) && !noc ? '' : 'none'; cls(now, 'slowa', !!words(id) && !noWords && !noc); cls(now, 'maslowa', !!words(id));
     }
-    if (PL.state === 'PAUSED' && view === 'now') { cls(now, 'cicho', false); }
+    if (PL.state === 'PAUSED' && view === 'now' && !noc) { cls(now, 'cicho', false); }
     awake(PL.state === 'PLAYING' || PL.state === 'BUFFERING');
     if (full && view === 'list' && Q.key === 'queue') openList('queue', true);
     marks(); focus(); tick();
@@ -398,12 +412,12 @@
     }
   }
   function drawWords(t) {
-    if (!W.l.length || view !== 'now' || noWords) return;
+    if (!W.l.length || view !== 'now' || (noWords && !noc)) return;
     let i = -1; for (let k = 0; k < W.l.length; k++) if (W.l[k].a <= t + .12) i = k; else break;
     if (i !== W.at) {
       W.at = i;
       W.el.forEach((p, k) => { cls(p, 'cur', k === i); cls(p, 'old', k < i); });
-      const p = W.el[Math.max(0, i)]; N.ly.style.transform = 'translateY(' + (230 - p.offsetTop) + 'px)';
+      const p = W.el[Math.max(0, i)]; N.ly.style.transform = 'translateY(' + ((noc ? 270 : 230) - p.offsetTop) + 'px)';
     }
     const x = W.l[i]; if (!x || x.gap) return;
     x.w.forEach((y, k) => { const on = y[0] <= t + .05; if (x.s[k].__on !== on) { x.s[k].__on = on; cls(x.s[k], 'y', on); } });
@@ -418,7 +432,7 @@
   setInterval(tick, 500);
   (function frame() { if (view === 'now' && W.l.length && PL.state === 'PLAYING') drawWords(pos()); requestAnimationFrame(frame); })();
   setInterval(() => { if (PL.state === 'PLAYING') send({ t: 'media', s: media(false) }); }, 10000);
-  setInterval(() => { if (PL.state === 'PLAYING' && view !== 'now' && askAt < 0 && Date.now() - lastKey > 60000) show('now'); }, 5000);   // jak w Spotify: po chwili wraca ekran utworu
+  setInterval(() => { if (PL.state === 'PLAYING' && view !== 'now' && askAt < 0 && Date.now() - lastKey > (noc ? 15000 : 60000)) show('now'); }, 5000);   // jak w Spotify: po chwili wraca ekran utworu
 
   // ---------------------------------------------------------------- pilot
   function hideAsk() { askAt = -1; cls(ask, 'on', false); }
@@ -438,13 +452,13 @@
     if (zone === 'bar') { if (k === 'ok' || k === 'right') show('now'); else if (k === 'up' || k === 'back') { zone = 'main'; focus(); } else if (k === 'left') { zone = 'rail'; railAt = 2; focus(); } return; }
     if (view === 'home') return keyHome(k); if (view === 'list') return keyList(k); if (view === 'now') return keyNow(k);
   }
-  const pokeNow = () => { if (view === 'now') poke(); };
+  const pokeNow = () => { if (view === 'now' && !noc) poke(); };
   const openRail = () => { zone = 'rail'; railAt = view === 'list' && Q.key === 'all' ? 1 : 0; focus(); };
   function keyRail(k) {
-    const n = cur() ? 3 : 2;
+    const n = cur() ? 4 : 2;
     if (k === 'up') railAt = Math.max(0, railAt - 1); else if (k === 'down') railAt = Math.min(n - 1, railAt + 1);
     else if (k === 'right') zone = 'main'; else if (k === 'back') return showAsk();
-    else if (k === 'ok') { if (railAt === 0) { H.r = 0; return show('home'); } if (railAt === 1) return openList('all'); return show('now'); }
+    else if (k === 'ok') { if (railAt === 0) { H.r = 0; return show('home'); } if (railAt === 1) return openList('all'); if (railAt === 3) return night(true); return show('now'); }
     focus();
   }
   function keyHome(k) {
@@ -469,6 +483,10 @@
   }
   let seekT = 0, seekTo = 0;
   function keyNow(k) {
+    if (noc) {
+      if (k === 'back') return night(false);
+      if (quiet()) { if (k === 'ok') return toggle(); if (k === 'left') return step(-1); if (k === 'right') return step(1); }
+    }
     if (k === 'back') { const p = trail.pop(); return show(p || 'home', { back: true }); }
     if (quiet()) { poke(); if (k === 'ok') return toggle(); C.r = 1; C.c = 2; return focus(); }
     poke();
@@ -488,6 +506,7 @@
         if (b === N.play) return toggle(); if (b === N.prev) return step(-1); if (b === N.next) return step(1); if (b === N.mix) return mixRest(!PL.mix);
         if (b === N.rep) { PL.rep = PL.rep === 'REPEAT_OFF' ? 'REPEAT_ALL' : PL.rep === 'REPEAT_ALL' ? 'REPEAT_SINGLE' : 'REPEAT_OFF'; return changed(true); }
         if (b === N.words) { noWords = !noWords; mem.put('bezSlow', noWords); W.at = -2; changed(); return drawWords(pos()); }
+        if (b === N.moon) return night(!noc);
         return openList('queue');
       }
     }
@@ -511,6 +530,7 @@
   document.body.append(root);
   const st = document.getElementById('start'); if (st) st.remove();
   render(true); if (cur()) changed(false);
+  const wr = mem.get('wroc'); if (wr) { mem.put('wroc', null); if (cur() && Date.now() - wr.at < 60000) { load(wr.t, wr.gra); show('now'); if (wr.noc) night(true); } }
   connect();
   window.__fbc = { WER, PL, key, order, hello, get view() { return view; }, get zone() { return zone; }, get lib() { return lib; } };
 })();

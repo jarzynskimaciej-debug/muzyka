@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.7.1';
-import { createTV, castable } from './tv.js?v=1.7.1';
-import { createLyrics } from './teksty.js?v=1.7.1';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.1';
+import * as K from './crypto.js?v=1.7.2';
+import { createTV, castable } from './tv.js?v=1.7.2';
+import { createLyrics } from './teksty.js?v=1.7.2';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.2';
 
-const VERSION = '1.7.1';
+const VERSION = '1.7.2';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -2030,6 +2030,7 @@ function tvSheet() {
     act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
     PROG ? act('tv', 'Zmień telewizor', () => { TV.stop(); progTv({ t: 'zapomnij' }); }) : null,
     TV.own ? act('tv', 'Pokaż Muzykę na telewizorze', () => { TV.send({ t: 'przywolaj' }); closeSheet(); }) : null,
+    TV.own ? toggleRow('Tryb nocny na telewizorze', 'Czarny ekran, widać tylko tekst piosenki.', TV.night, (v) => { TV.night = v; TV.send({ t: 'noc', on: v }); }) : null,
     S.films[curId] && !TV.own ? toggleRow('Teksty na telewizorze', 'Na ekranie widać słowa piosenki.', S.settings.tvWords !== false, (v) => {
       S.settings.tvWords = v; saveSettings();
       if (TV.on && TV.hasMedia()) TV.load({ at: lyTime(), autoplay: TV.playing });

@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.7.1';
-import { createMost } from './most.js?v=1.7.1';
+import * as K from './crypto.js?v=1.7.2';
+import { createMost } from './most.js?v=1.7.2';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -15,7 +15,7 @@ export const castable = () => 'PresentationRequest' in window && !(window.chrome
 // app: { film(id) → wersja filmu albo 0, S, hold (trzymać telefon na nogach — Android), headOf(path), kvGet, kvPut, toast, onStart({resumed}), onTrack(id), onTime(), onChange(), onFinish(), onError(),
 //        onEnd({name, time, at, playing, idle, user}) }
 export function createTV(app) {
-  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false, own: false };
+  const tv = { ready: false, on: false, devices: false, name: '', playing: false, loading: false, time: 0, at: 0, idle: true, duration: 0, volume: 1, muted: false, canVolume: true, native: false, linking: false, own: false, night: false };
   const S = app.S;
   let ctx = null, player = null, ctl = null;
   let watched = null, curItem = null, loadNo = 0, count = Infinity, userStop = false, volAt = 0, seekAt = 0;
@@ -306,6 +306,8 @@ export function createTV(app) {
   function own(o) {
     if (o.t === 'instrukcja') return app.onInstall(o);
     if (o.t === 'maBib') { libV = o.b; return; }
+    if (o.t === 'noc') { tv.night = !!o.on; return; }
+    if ('noc' in o) tv.night = !!o.noc;
     tv.own = !!(o.on && o.tv);
     if (tv.own && !o.laczy && 'bib' in o) { libV = o.bib || ''; tv.sendLibrary(); }
   }

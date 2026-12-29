@@ -40,7 +40,7 @@ final class RzutSamsung extends Rzut {
     private final Object sen = new Object();
     private final List<Object[]> zalegle = new ArrayList<Object[]>();
     private volatile String ip, tvId, koniec, bib = "", wersja = "";
-    private volatile boolean stop, przezNas, budzik, uruchamiaj, jestem, kiedys, dolaczony;
+    private volatile boolean stop, przezNas, budzik, uruchamiaj, jestem, kiedys, dolaczony, noc;
     private volatile Gniazdo g;
     private volatile long slyszano, uruchomiono, start, znikl;
 
@@ -188,7 +188,7 @@ final class RzutSamsung extends Rzut {
         String t = d.optString("t"); slyszano = teraz();
         if (t.equals("stan")) {
             boolean nowy = tvId == null, naWierzch = nowy && uruchamiaj && uruchomiono == 0;
-            tvId = od; uruchamiaj = false; uruchomiono = 0; bib = d.optString("bib"); wersja = d.optString("tv", "1");
+            tvId = od; uruchamiaj = false; uruchomiono = 0; bib = d.optString("bib"); wersja = d.optString("tv", "1"); noc = d.optBoolean("noc");
             s.glosnosc(d.optDouble("level", 1), d.optBoolean("muted"), d.optBoolean("fixed"));
             s.media(d.optJSONObject("media"));
             if (!dolaczony) { dolaczony = kiedys = true; s.dolaczono(); s.log("Muzyka na telewizorze " + wersja); }
@@ -201,6 +201,7 @@ final class RzutSamsung extends Rzut {
         else if (t.equals("media")) s.media(d.optJSONObject("s"));
         else if (t.equals("odp")) s.odpowiedz(d.optInt("id"), d.optBoolean("ok"), d.optString("r"));
         else if (t.equals("koniec")) { przezNas = d.optBoolean("user"); throw new Koniec(d.optString("r")); }
+        else if (t.equals("noc")) { noc = d.optBoolean("on"); s.strona(d); }
         else if (t.equals("maBib")) { bib = d.optString("b"); s.strona(d); }
     }
 
@@ -226,7 +227,7 @@ final class RzutSamsung extends Rzut {
         try { JSONObject o = json("glos"); if (poziom != null) o.put("level", Math.max(0, Math.min(1, poziom))); if (cisza != null) o.put("muted", cisza.booleanValue()); if (tvId != null) nadaj(o); } catch (JSONException e) { /* nic */ }
     }
     @Override void surowe(JSONObject o) { if (tvId != null) nadaj(o); }
-    @Override void dodatki(JSONObject stan) throws JSONException { stan.put("tv", wersja.isEmpty() ? "1" : wersja).put("bib", bib); }
+    @Override void dodatki(JSONObject stan) throws JSONException { stan.put("tv", wersja.isEmpty() ? "1" : wersja).put("bib", bib).put("noc", noc); }
     @Override void zatrzymaj() {
         przezNas = true;
         if (tvId == null) { porzuc(); return; }

@@ -141,7 +141,7 @@ export function createMost({ open, link, razem, known, own }) {
     else if (o.t === 'odp') { const f = waiting.get(o.id); if (f) f(o); }
     else if (o.t === 'koniec') stop();
     else if (o.t === 'anulowano') picked('cancel');
-    else if ((o.t === 'maBib' || o.t === 'instrukcja') && own) own(o);
+    else if ((o.t === 'maBib' || o.t === 'instrukcja' || o.t === 'noc') && own) own(o);
   }
   // Po powrocie do aplikacji pytamy o stan. Cisza = system zamknął aplikację w tle i trzeba połączyć się od nowa.
   let heard = 0, probe = 0;

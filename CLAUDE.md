@@ -152,6 +152,8 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
   Uruchomienie: `POST /api/v2/applications/FBCmuzyka1.Muzyka` (działa też jako „na wierzch”). Pierwsze połączenie z nowego urządzenia: na telewizorze „Zezwól”.
 - **Biblioteka:** strona wysyła ją sama (`sendLibrary`/`tvLibrary`: tytuły, playlisty, teksty, kolory i klucze do pojedynczych plików, kawałki po 16 tys. znaków), telewizor zapamiętuje i gra potem z samego pilota. Hasła nie dostaje. Dźwięk i okładki przez ten sam Worker.
 - **29.12.2026, 01:12: wgrane i zagrało na jego telewizorze** (instalacja z klucza „legacy” przeszła za pierwszym razem, pytania „Zezwól” na tym kanale nie było). Budzenie wyłączonego telewizora sprawdzone tylko na udawanym.
+- **Tryb nocny** (29.12.2026, „widać tylko napisy, bez innych oświetleń”): ikonka księżyca na ekranie utworu, „Tryb nocny” w menu z lewej i przełącznik w arkuszu telewizora na laptopie/telefonie (`{t:'noc', on}`). Czarno, przygaszony ciepły tekst; utwór bez słów pokazuje sam tytuł. OK = pauza, lewo/prawo = utwory, góra/dół = przygaszone przyciski, Wstecz = wyłącza.
+- Nowy ekran bez zamykania Muzyki: wysłać na kanał `fbc.do` `{t:'odswiez'}` (wraca do tego samego miejsca).
 - Testy: `tv/samsung/testy` (udawany telewizor + Electron 4.2.12 = Chromium 69 + Proba.exe).
 
 ## Program na Windows (Muzyka.exe, wersja 1.0 z 28.12.2026)
