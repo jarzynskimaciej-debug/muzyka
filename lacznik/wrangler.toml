@@ -1,0 +1,9 @@
+name = "muzyka-lacznik"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+[[durable_objects.bindings]]
+name = "POKOJ"
+class_name = "Pokoj"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Pokoj"]

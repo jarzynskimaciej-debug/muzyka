@@ -1,9 +1,10 @@
-import * as K from './crypto.js?v=1.8.9';
-import { createTV, castable } from './tv.js?v=1.8.9';
-import { createLyrics } from './teksty.js?v=1.8.9';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.9';
+import * as K from './crypto.js?v=1.9.0';
+import { createTV, castable } from './tv.js?v=1.9.0';
+import { createLyrics } from './teksty.js?v=1.9.0';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.0';
+import { createZdalnie } from './zdalnie.js?v=1.9.0';
 
-const VERSION = '1.8.9';
+const VERSION = '1.9.0';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -76,6 +77,7 @@ const P = {
   mic: 'M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
   expand: 'M10 21v-2H6.41l4.5-4.5-1.41-1.41-4.5 4.5V14H3v7h7zm4.5-10.09l4.5-4.5V10h2V3h-7v2h3.59l-4.5 4.5 1.41 1.41z',
   people: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
+  laptop: 'M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z',
   phone: 'M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z',
 };
 function ic(name, size = 24, cls = '') {
@@ -233,8 +235,9 @@ const CAST = createTV({
   // Po zerwanym połączeniu wracamy tam, gdzie telewizor jest teraz (Chrome na Androidzie uruchamia wtedy odbiornik od nowa).
   onStart({ resumed }) {
     if (RZ.on) RZ.leave(true);
-    const t = audio.currentTime || 0, was = !audio.paused, back = lost && !was ? whereNow(lost) : null;
-    audio.pause();
+    if (ZD.on) ZD.leave('cicho');
+    const t = audio.currentTime || 0, was = !audio.paused || zdNaTv > Date.now(), back = lost && !was ? whereNow(lost) : null;
+    audio.pause(); zdNaTv = 0;
     setLost(null);
     // Na telewizorze muzyka ma grać dalej: po końcu listy telewizor sam by się rozłączył. Powtarzanie widać na przycisku i można je wyłączyć.
     if (S.repeat === 'off') { S.repeat = 'all'; saveState(); renderAll(); if (resumed) TV.repeat(); }
@@ -331,6 +334,7 @@ const RZ = createRazem({
   onAsk: askRazem,
   // Zostaję gościem: moja muzyka staje, a na ekranie jest to, co gra gospodarz.
   onJoin(c) {
+    if (ZD.on) ZD.leave('cicho');
     mine = { order: S.order, queue: S.queue, qi: S.qi, ctx: S.ctx, shuffle: S.shuffle, repeat: S.repeat, id: curId };
     audio.pause(); setLost(null);
     if (CAST.on) CAST.stop();
@@ -346,7 +350,13 @@ const RZ = createRazem({
     renderRazem();
   },
   onGuests(c, came) { toast(came ? c.name + ' słucha razem z Tobą.' : c.name + ' już nie słucha.'); renderRazem(); },
-  onState(s) {
+  onState: showOther,
+  onChange() { renderPlayState(); renderTV(); onTime(); echo(); },
+  onTime: () => { onTime(); echo(); },
+  run: runFor,
+});
+// Na ekranie jest to, co gra gdzie indziej: u gospodarza (razem.js) albo na moim drugim urządzeniu (zdalnie.js).
+function showOther(s) {
     const has = (id) => S.tracks.has(id), q = (s.q || []).filter(has), same = q.length === S.queue.length && q.every((x, i) => x === S.queue[i]) && curId === s.id && S.shuffle === !!s.sh && S.repeat === s.rep;
     S.queue = q; S.order = (s.o || []).filter(has); S.ctx = s.ctx || null; S.shuffle = !!s.sh; S.repeat = s.rep || 'off';
     S.qi = S.queue[s.qi] === s.id ? s.qi : Math.max(0, S.queue.indexOf(s.id));
@@ -354,11 +364,70 @@ const RZ = createRazem({
     else curId = s.id;
     if (same) { renderPlayState(); renderTV(); onTime(); } else renderAll();
     echo();
+}
+// ---- moje pozostałe urządzenia (zdalnie.js): laptop gra, telefon po otwarciu pokazuje ten sam utwór i nim steruje
+let zdMine = null, zdTu = false, zdNaTv = 0;      // co było tutaj; wybrano już „graj tam”; przejście na telewizor
+const zdName = () => (S.settings.devName || '').trim() || (PC ? 'Komputer' : IS_IOS ? 'iPhone' : 'Telefon');
+let zdLast = null;
+function zdFill(s, brak, n) { if (brak > 0 && n < 240) setTimeout(() => { if (!ZD.on || zdLast !== s) return; const jest = s.q.filter((x) => S.tracks.has(x)).length; if (jest > S.queue.length) showOther(s); zdFill(s, s.q.length - jest, n + 1); }, n < 40 ? 400 : 3000); }
+const zdHidden = (d) => (S.settings.obce || []).includes(d);
+const ZD = createZdalnie({
+  dev: deviceId, name: zdName, hidden: zdHidden, person: () => (S.settings.nick || '').trim().toLowerCase(),
+  key: async () => {
+    const k = (await DB.get('kv', 'key')) || JSON.parse(sessionStorage.getItem('mzk.key') || 'null');
+    return k && S.priv ? K.sha256(new TextEncoder().encode('muzyka-zdalnie|' + k.d + '|' + k.pub)) : null;
   },
-  onChange() { renderPlayState(); renderTV(); onTime(); echo(); },
-  onTime: () => { onTime(); echo(); },
-  run: runFor,
+  on: () => !!S.priv && !IS_BIG && !S.pendingCode && S.settings.zdalnie !== false,
+  mine: () => !RZ.on,
+  busy: () => !audio.paused || CAST.on || RZ.on || RZ.guests.size > 0,
+  now: () => ({ q: S.queue, o: S.order, qi: S.qi, ctx: S.ctx, sh: S.shuffle, rep: S.repeat, id: curId, play: isPlaying(), time: lyTime(), dur: curDur(), tv: CAST.on ? CAST.name : null, kind: PC ? 'pc' : 'tel' }),
+  onJoin(c) {
+    zdMine = { order: S.order, queue: S.queue, qi: S.qi, ctx: S.ctx, shuffle: S.shuffle, repeat: S.repeat, id: curId };
+    zdTu = false; setLost(null);
+    document.body.classList.add('gosc');
+    toast('Gra na: ' + (ZD.tv || c.name) + '. Możesz sterować stąd.');
+  },
+  onSwitch() { zdTu = false; },
+  onLeave(c, why) {
+    document.body.classList.remove('gosc'); zdTu = false;
+    const m = zdMine; zdMine = null;
+    if (why === 'biore' || !m) return;
+    const { id, ...rest } = m; Object.assign(S, rest); curId = id;
+    if (!$('#main')) return;
+    renderAll();
+    if (why === 'zerwane') toast('Brak odpowiedzi z: ' + c.name + '.');
+  },
+  // Świeżo zalogowany telefon dopiero wczytuje listę utworów: dorysowujemy, gdy się pojawią.
+  onState(s) { zdLast = s; showOther(s); zdFill(s, s.q.length - S.queue.length, 0); },
+  onChange() { renderPlayState(); renderTV(); onTime(); },
+  onTime: () => onTime(),
+  onAlien(d) { S.settings.obce = [...new Set([...(S.settings.obce || []), d])]; saveSettings(); },
+  run(m, c) { if (m.c === 'graj' && !m.v && isPlaying()) toast((c.name || 'Inne urządzenie') + ': muzyka zatrzymana'); runFor(m, c); },
 });
+// „Graj tutaj”: tam cisza, a tu gra dalej ten sam utwór od tego samego miejsca.
+async function zdTake(autoplay = true) {
+  const id = curId, t = ZD.time;
+  if (ZD.playing) ZD.play(false);
+  ZD.leave('biore');
+  if (!id) return renderAll();
+  await playAt(S.qi, { autoplay, at: t });
+}
+const zdIcon = () => (ZD.tv ? 'tvOn' : ZD.kind() === 'pc' ? 'laptop' : 'phone');
+const zdHere = () => (PC ? 'na tym komputerze' : 'na tym telefonie');
+function zdSheet() {
+  sheet('Gra na: ' + (ZD.tv || ZD.name), h('div', { class: 'acts' },
+    act(ZD.playing ? 'pause' : 'play', ZD.playing ? 'Zatrzymaj' : 'Graj dalej', () => toggle()),
+    act(PC ? 'laptop' : 'phone', 'Przenieś muzykę tutaj, graj ' + zdHere(), () => zdTake()),
+    ZD.tv ? null : act('tv', 'Przenieś na telewizor', async () => { await zdTake(false); zdNaTv = Date.now() + 90000; openTV(); }),
+    act('close', 'To nie moje urządzenie, nie pokazuj', () => { ZD.alien(); toast('Ukryte. Przywrócisz je w Ustawieniach.'); }),
+    h('p', { class: 'sheet-note' }, (ZD.tv ? 'Telewizorem steruje: ' + ZD.name + '. ' : '') + 'Przyciski w odtwarzaczu działają teraz na tamtym urządzeniu.')));
+}
+// Nowa piosenka wybrana, gdy gra inne urządzenie: raz pytamy, gdzie ma zagrać.
+function zdWhere(go) {
+  sheet('Gdzie zagrać?', h('div', { class: 'acts' },
+    act(zdIcon(), 'Tam, gdzie teraz: ' + (ZD.tv || ZD.name), () => { zdTu = true; go(); }),
+    act(PC ? 'laptop' : 'phone', PC ? 'Na tym komputerze' : 'Na tym telefonie', () => { if (ZD.playing) ZD.play(false); ZD.leave('biore'); go(); })));
+}
 // Ruch gościa wykonany u gospodarza.
 function runFor(m, c) {
   const has = (id) => typeof id === 'string' && S.tracks.has(id);
@@ -407,7 +476,7 @@ async function echo() {
 }
 // Dla reszty kodu „telewizor” to albo prawdziwy telewizor, albo telefon gospodarza, u którego gra muzyka.
 const RZ_AS_TV = new Set(['on', 'playing', 'loading', 'time', 'at', 'idle', 'name', 'duration', 'volume', 'muted', 'canVolume', 'linking', 'load', 'sync', 'repeat', 'hasMedia', 'play', 'seek', 'jump', 'setVolume', 'mute', 'stop']);
-const TV = new Proxy(CAST, { get: (t, k) => (RZ.on && RZ_AS_TV.has(k) ? RZ : t)[k] });
+const TV = new Proxy(CAST, { get: (t, k) => (!RZ_AS_TV.has(k) ? t : RZ.on ? RZ : ZD.on ? ZD : t)[k] });
 // ---- zerwane połączenie z telewizorem
 const LOST_MAX = 3 * 3600e3;
 let lost = null, msKey = '', tvErr = 0, tvErrAt = 0, oldAsked = false;
@@ -418,7 +487,7 @@ function setLost(x) {
 }
 // Notatka na dysku: gdy system zamknie aplikację w tle, po otwarciu wiemy, że telewizor gra.
 function tvNote(x) { try { if (x) localStorage.setItem('mzk.tv', JSON.stringify(x)); else localStorage.removeItem('mzk.tv'); } catch {} }
-function tvNow() { return !RZ.on && TV.on && !TV.idle && curId ? { name: TV.name, qi: S.qi, time: TV.time, at: TV.at, playing: TV.playing } : null; }
+function tvNow() { return !RZ.on && !ZD.on && TV.on && !TV.idle && curId ? { name: TV.name, qi: S.qi, time: TV.time, at: TV.at, playing: TV.playing } : null; }
 // Gdzie telewizor powinien być teraz: liczymy od ostatniej znanej chwili przez kolejne utwory.
 function whereNow(x) {
   let qi = Math.max(0, Math.min(x.qi, S.queue.length - 1)), t = x.time || 0;
@@ -466,7 +535,7 @@ const isPlaying = () => (TV.on ? TV.playing : !audio.paused && !!audio.src);
 const curTime = () => (TV.on ? TV.time : audio.currentTime) || 0;
 const curDur = () => { const d = TV.on ? TV.duration : audio.duration; return d && isFinite(d) ? d : (S.tracks.get(curId) || {}).duration || 0; };
 function seekTo(t) {
-  setTimeout(RZ.changed, 0);
+  setTimeout(() => { RZ.changed(); ZD.changed(); }, 0);
   t = Math.max(0, Math.min(t, curDur() || t));
   if (TV.on) TV.seek(t); else { try { audio.currentTime = t; } catch {} }
   onTime();
@@ -481,7 +550,7 @@ function applyAccent() {
   document.documentElement.style.setProperty('--accent', accentHex());
 }
 function saveState() {
-  if (RZ.on) return;      // gość ma na ekranie cudzą kolejkę
+  if (RZ.on || ZD.on) return;      // na ekranie jest kolejka z innego urządzenia
   try {
     localStorage.setItem('mzk.player', JSON.stringify({ order: S.order, queue: S.queue, qi: S.qi, ctx: S.ctx, shuffle: S.shuffle, repeat: S.repeat, t: curTime() }));
   } catch {}
@@ -626,6 +695,7 @@ async function boot() {
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installPrompt = e; });
   document.addEventListener('visibilitychange', () => {
     RZ.setVisible(document.visibilityState === 'visible' && S.settings.razem !== false);
+    ZD.setVisible(document.visibilityState === 'visible');
     if (document.visibilityState === 'visible' && S.priv && !S.pendingCode && Date.now() - S.lastRefresh > 90000) refresh();
   });
   // Okno otwarte cały wieczór też ma dostać nowe utwory (dawniej dopiero po powrocie do niego).
@@ -654,6 +724,7 @@ async function enterApp() {
   znaneTv();
   showApp();
   RZ.setVisible(document.visibilityState === 'visible' && S.settings.razem !== false);
+  ZD.setVisible(document.visibilityState === 'visible'); ZD.start();
   refresh();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
 }
@@ -1208,6 +1279,7 @@ const available = (id) => S.cached.has(id) || navigator.onLine;
 function startList(ids, startId, ctx, { shuffle } = {}) {
   ids = ids.filter((id) => S.tracks.has(id));
   if (!ids.length) return;
+  if (ZD.on && !zdTu) return zdWhere(() => startList(ids, startId, ctx, { shuffle }));
   if (TV.on && startId && onlyHere(startId)) return;
   if (TV.on && !startId) { const k = ids.findIndex((id) => S.tracks.get(id).source !== 'local'); if (k > 0 && !(shuffle || S.shuffle)) startId = ids[k]; }
   if (shuffle !== undefined) S.shuffle = shuffle;
@@ -1307,7 +1379,7 @@ function prev() {
 function onlyHere(id) {
   const m = S.tracks.get(id);
   if (!m || m.source !== 'local') return false;
-  toast('„' + m.title + '” jest tylko na tym urządzeniu, telewizor go nie zagra.');
+  toast('„' + m.title + '” jest tylko na tym urządzeniu, ' + (ZD.on ? 'tamto' : 'telewizor') + ' go nie zagra.');
   return true;
 }
 function tvStep(dir) {
@@ -1841,6 +1913,11 @@ function viewSettings() {
       toggleRow('Przesuwaj tytuł piosenki', 'Napis na pasku idzie w lewo, gdy muzyka gra.', S.settings.titleMove !== false, (v) => { S.settings.titleMove = v; saveSettings(); renderTitle(isPlaying()); })) : null,
     section('Kolor akcentu',
       h('div', { class: 'swatches' }, ACCENTS.map(([key, name, hex]) => h('button', { class: 'swatch' + (S.settings.accent === key ? ' on' : ''), style: { '--c': hex }, 'aria-label': name, title: name, onclick: () => { S.settings.accent = key; saveSettings(); applyAccent(); renderMain(true); } }, h('span', {}), name)))),
+    section('Moje inne urządzenia',
+      toggleRow('Pokazuj, co gra na innych urządzeniach', 'Gdy gra laptop, telefon pokazuje ten utwór i może go zatrzymać. Hasło zna ktoś jeszcze? Wpiszcie imiona, wtedy nie zobaczycie nawzajem swojej muzyki.', S.settings.zdalnie !== false, (v) => { S.settings.zdalnie = v; saveSettings(); ZD.toggleSetting(); renderMain(true); }),
+      S.settings.zdalnie !== false ? h('label', { class: 'dev-name' }, h('span', {}, 'Nazwa tego urządzenia'), h('input', { type: 'text', maxlength: 24, value: S.settings.devName || '', placeholder: zdName(), onchange: (e) => { S.settings.devName = e.target.value.trim().slice(0, 24); saveSettings(); toast('Zapisano nazwę: ' + zdName()); } })) : null,
+      S.settings.zdalnie !== false ? h('label', { class: 'dev-name' }, h('span', {}, 'Twoje imię'), h('input', { type: 'text', maxlength: 24, value: S.settings.nick || '', placeholder: 'nieobowiązkowe', onchange: (e) => { setNick(e.target.value); if (ZD.on) ZD.leave('cicho'); ZD.again(); toast('Zapisano.'); } })) : null,
+      (S.settings.obce || []).length ? h('div', { class: 'row-btns' }, h('button', { class: 'pill ghost sm', onclick: () => { S.settings.obce = []; saveSettings(); renderMain(true); toast('Ukryte urządzenia znowu widać.'); } }, 'Pokaż znowu ukryte urządzenia')) : null),
     section('Synchronizacja między urządzeniami',
       S.token
         ? [h('p', { class: 'ok-line' }, ic('cloud', 20, 'acc'), 'Włączona — playlisty i dodane pliki są na wszystkich Twoich urządzeniach.'),
@@ -1999,7 +2076,7 @@ function renderPlayState() {
   const playing = isPlaying();
   renderTitle(playing);
   tellProg(playing);
-  RZ.changed();
+  RZ.changed(); ZD.changed();
   if (EK) EK.render();
   for (const b of $$('.js-pp')) {
     b.replaceChildren(ic(playing ? 'pause' : 'play', b.classList.contains('big') ? 34 : b.classList.contains('mini-pp') ? 26 : 22));
@@ -2135,12 +2212,12 @@ function renderFull() {
 }
 
 // ---------------------------------------------------------------- telewizor
-const tvLabel = () => (RZ.on ? (TV.linking ? 'Szukam: ' : 'Razem z: ') : TV.linking ? 'Łączę z: ' : 'Gra na: ') + TV.name;
+const tvLabel = () => (ZD.on ? (ZD.linking ? 'Szukam: ' : 'Gra na: ') + (ZD.tv || '') : RZ.on ? (TV.linking ? 'Szukam: ' : 'Razem z: ') : TV.linking ? 'Łączę z: ' : 'Gra na: ') + (ZD.on && ZD.tv ? '' : TV.name);
 function renderTV() {
   const label = TV.on ? tvLabel() : lost ? 'Połącz ponownie z: ' + lost.name : 'Graj na telewizorze';
   for (const b of $$('.js-tv')) {
     const big = b.classList.contains('big-ic');
-    b.replaceChildren(ic(RZ.on ? 'people' : TV.on ? 'tvOn' : 'tv', big ? 24 : 20));
+    b.replaceChildren(ic(ZD.on ? zdIcon() : RZ.on ? 'people' : TV.on ? 'tvOn' : 'tv', big ? 24 : 20));
     if (big && (TV.on || lost)) b.append(h('span', {}, TV.on ? TV.name : 'Połącz: ' + lost.name));
     b.classList.toggle('acc', TV.on);
     b.setAttribute('aria-label', label);
@@ -2151,6 +2228,7 @@ function renderTV() {
 }
 async function openTV() {
   if (RZ.on) return razemSheet();
+  if (ZD.on) return zdSheet();
   if (TV.on && TV.own && TV.linking && !PROG) { TV.send({ t: 'przywolaj' }); return toast('Włączam telewizor…'); }   // był połączony, a zgasł
   if (TV.on && !(PROG && TV.linking)) return tvSheet();
   if (!navigator.onLine) return toast('Do grania na telewizorze potrzebny jest internet.');
@@ -2800,7 +2878,7 @@ function confirmLogout() {
     'Wyloguj', () => logout());
 }
 async function logout(msg) {
-  RZ.reset();
+  RZ.reset(); await ZD.reset();
   if (TV.on) TV.stop();
   setLost(null);
   audio.pause();
@@ -2839,4 +2917,4 @@ function onKey(e) {
 }
 
 // do testów
-window.__mzk = { S, K, version: VERSION, shareInfo, shareFile, lyTime, RZ, echoEl };
+window.__mzk = { S, K, version: VERSION, shareInfo, shareFile, lyTime, RZ, ZD, echoEl };

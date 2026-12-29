@@ -1,7 +1,7 @@
 # Muzyka — prywatny odtwarzacz Macieja (muzyka.fbcontrol.pl)
 
 Odtwarzacz w stylu Spotify (PWA) na GitHub Pages: `index.html`, `app.js`, `style.css`, `crypto.js`, `tv.js`, `most.js` (telewizor), `teksty.js` (teksty piosenek),
-`razem.js` (wspólne słuchanie), `ekran.js` (duży ekran), `sw.js`.
+`razem.js` (wspólne słuchanie), `zdalnie.js` (moje inne urządzenia), `ekran.js` (duży ekran), `sw.js`.
 Adres: https://muzyka.fbcontrol.pl (CNAME w Cloudflare → jarzynskimaciej-debug.github.io). Repo jest publiczne,
 dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowany** — bez hasła nic z niego nie wynika.
 
@@ -90,6 +90,13 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - Java tylko przenosi napisy; `razem.js` szyfruje je kluczem z biblioteki, więc widzą się i mogą dołączyć tylko osoby z tym samym hasłem, za zgodą gospodarza (raz na godzinę).
 - Muzyka gra u gospodarza (telefon albo telewizor), gość steruje i dodaje piosenki. Dla app.js gość to „telewizor”: `TV` jest pośrednikiem (Proxy) do `CAST` albo `RZ`. „Graj też na moim telefonie” = `echo()`.
 - Ikonka z dwiema osobami i pasek na stronie głównej są tylko w aplikacji. Imię: `S.settings.nick`.
+
+## Co gra na innym urządzeniu (zdalnie.js + lacznik/worker.js, od 1.9.0, 29.12.2026)
+- „Gdy odtwarzam na innym urządzeniu np. lapku i wchodzę od zera na apk w telefonie, to synchronizuj obecnie puszczaną muzykę, bym mógł ją zatrzymać”. Jak w Spotify: telefon pokazuje utwór z laptopa z podpisem „Gra na: Komputer”, przyciski działają tam; w drugą stronę tak samo. Ikonka obok przycisku play → zatrzymaj, przenieś muzykę tutaj, przenieś na telewizor, „To nie moje urządzenie”. Nowa piosenka: raz pytanie „Gdzie zagrać?”.
+- Serwer: darmowy Cloudflare Worker `muzyka-lacznik` (Durable Object `Pokoj`, SQLite, nic nie zapisuje), `wss://muzyka-lacznik.jarzynskimaciej.workers.dev/p/<pokój>`. Pokój i szyfr wynikają z klucza biblioteki. Muzyka tędy nie idzie. `?`→`!` sprawdza łącze, `-` = ktoś się rozłączył.
+- Zmiana serwera: edytor w panelu nie umie założyć Durable Object; kod wysyła się z zalogowanej karty dash.cloudflare.com: `PUT /api/v4/accounts/<konto>/workers/scripts/muzyka-lacznik` (multipart: `metadata` z `bindings` + `worker.js`, bez `migrations`, bo `v1` już jest). `lacznik/wrangler.toml` służy do prób na miejscu (`npx wrangler dev`).
+- Dla app.js drugie urządzenie to „telewizor”: `TV` jest pośrednikiem do `CAST`, `RZ` albo `ZD`. Podpina się samo tylko wtedy, gdy tu nic nie gra i nie ma telewizora. Łączy się, gdy strona jest widoczna albo gra.
+- To samo hasło, różne osoby: gdy oba urządzenia mają wpisane różne imiona (`S.settings.nick`), nie widzą się tutaj; zostaje im wspólne słuchanie za zgodą (razem.js).
 
 ## Telewizor (tv.js + tv/worker.js)
 - Ikonka telewizora na pasku i w pełnym ekranie → Google Cast (Chromecast, Google TV, Android TV), domyślny odbiornik Google. Telewizor dostaje kolejkę
@@ -201,5 +208,5 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 
 ## Zasady
 - Wygląd: jak Spotify (ciemny, Figtree, gradient z okładki, duży okrągły przycisk). Akcent domyślnie złoty (FBC), zmienialny w ustawieniach.
-- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`most.js`/`teksty.js`/`razem.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, razem.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
+- Po zmianie `app.js`/`style.css`/`crypto.js`/`tv.js`/`most.js`/`teksty.js`/`razem.js`/`zdalnie.js`/`ekran.js` podbić wersję: `VERSION` w app.js, `?v=` w index.html, importy w app.js, tv.js, razem.js, ekran.js (też link do ekran.css) i u/u.js, `u/index.html`, `V` i `SHELL` w sw.js.
 - Teksty po polsku, prosto.
