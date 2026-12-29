@@ -1,4 +1,4 @@
-import * as K from './crypto.js?v=1.7.0';
+import * as K from './crypto.js?v=1.7.1';
 
 // Cztery cyfry do porównania na obu ekranach.
 export async function checkCode(pub) {

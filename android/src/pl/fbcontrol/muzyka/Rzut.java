@@ -31,7 +31,7 @@ import javax.net.ssl.X509TrustManager;
  * używa domyślnego odbiornika Google. Gdy sieć zniknie, łączy się od nowa i dołącza do tego, co telewizor już gra.
  * Zwykła Java, bez klas Androida — testy uruchamiają ją na komputerze.
  */
-final class Rzut implements Runnable {
+class Rzut implements Runnable {
     static final String ODBIORNIK = "CC1AD845";
     private static final String NS_POLACZENIE = "urn:x-cast:com.google.cast.tp.connection";
     private static final String NS_PULS = "urn:x-cast:com.google.cast.tp.heartbeat";
@@ -49,6 +49,8 @@ final class Rzut implements Runnable {
         /** Telewizor mógł dostać nowy adres. Zwraca {ip, port} albo null. */
         String[] nowyAdres();
         void log(String s);
+        void info(String s);                           // krótkie zdanie dla człowieka (okno wyboru telewizora)
+        void strona(JSONObject o);                     // wiadomość wprost dla strony
     }
     private static final class Koniec extends Exception { Koniec(String p) { super(p); } }
 
@@ -74,6 +76,10 @@ final class Rzut implements Runnable {
     Rzut(String ip, int port, String sesja, long maxSzukania, Sluchacz s) {
         this.ip = ip; this.port = port; this.sesja = sesja; this.s = s; this.maxSzukania = maxSzukania;
     }
+    // własna aplikacja na telewizorze Samsung (RzutSamsung) ma tu więcej do powiedzenia
+    void przywolaj() { obudz(); }
+    void surowe(JSONObject o) { }
+    void dodatki(JSONObject stan) throws JSONException { }
     String sesja() { return sesja; }
     String ip() { return ip; }
     int port() { return port; }

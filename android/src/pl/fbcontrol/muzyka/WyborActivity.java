@@ -30,7 +30,7 @@ public class WyborActivity extends Activity {
     static volatile WyborActivity ja;
     private final Map<String, Szukaj.Tv> znalezione = new LinkedHashMap<String, Szukaj.Tv>();
     private LinearLayout lista;
-    private TextView info, tytul;
+    private TextView info, tytul, inny;
     private Szukaj szukaj;
     private NsdManager nsd; private NsdManager.DiscoveryListener nasluch;
     private final LinkedList<NsdServiceInfo> doSprawdzenia = new LinkedList<NsdServiceInfo>(); private boolean sprawdza;
@@ -38,6 +38,8 @@ public class WyborActivity extends Activity {
 
     static void udaloSie() { final WyborActivity a = ja; if (a != null) a.runOnUiThread(new Runnable() { @Override public void run() { a.sukces(); } }); }
     static void nieUdaloSie(final String powod) { final WyborActivity a = ja; if (a != null) a.runOnUiThread(new Runnable() { @Override public void run() { a.porazka(powod); } }); }
+
+    static void powiedz(final String t) { final WyborActivity a = ja; if (a != null) a.runOnUiThread(new Runnable() { @Override public void run() { if (a.laczy) a.info.setText(t); } }); }
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
     private TextView tekst(String t, float sp, int kolor, boolean gruby) {
@@ -58,6 +60,12 @@ public class WyborActivity extends Activity {
         lista = new LinearLayout(this); lista.setOrientation(LinearLayout.VERTICAL);
         ScrollView przewijanie = new ScrollView(this); przewijanie.addView(lista); arkusz.addView(przewijanie, new LinearLayout.LayoutParams(-1, -2, 1));
         info = tekst("Szukam telewizora…", 15, 0xffb3b3b3, false); info.setPadding(dp(20), dp(10), dp(20), dp(10)); info.setLineSpacing(0, 1.15f); arkusz.addView(info);
+        inny = tekst("Inny telewizor", 16, Color.WHITE, true); inny.setGravity(Gravity.CENTER); inny.setMinHeight(dp(48)); klikalne(inny); inny.setVisibility(View.GONE);
+        inny.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            TvService t = TvService.ja; if (t != null) t.anuluj();
+            laczy = ostatni = false; inny.setVisibility(View.GONE); lista.setVisibility(View.VISIBLE); tytul.setText("Wybierz telewizor"); info.setText(znalezione.isEmpty() ? "Szukam telewizora…" : "");
+        } });
+        arkusz.addView(inny, new LinearLayout.LayoutParams(-1, -2));
         TextView anuluj = tekst("Anuluj", 16, 0xffdcb766, true); anuluj.setGravity(Gravity.CENTER); anuluj.setMinHeight(dp(48)); klikalne(anuluj);
         anuluj.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
         arkusz.addView(anuluj, new LinearLayout.LayoutParams(-1, -2));
@@ -71,6 +79,10 @@ public class WyborActivity extends Activity {
         TvService t = TvService.ja;
         if (t != null && t.polaczono()) { Most.wyslij(t.stan()); gotowe = true; finish(); return; }
         SharedPreferences z = TvService.pamiec(this);
+        if (z.getInt("port", 8009) == 0 && z.getString("ip", null) != null) {      // Samsung z naszą aplikacją: jedno dotknięcie włącza go i przenosi na Muzykę
+            Szukaj.Tv tv = new Szukaj.Tv(); tv.id = z.getString("id", ""); tv.nazwa = z.getString("nazwa", "telewizor"); tv.model = ""; tv.ip = z.getString("ip", ""); tv.port = 0;
+            ostatni = false; polacz(tv, null); inny.setVisibility(View.VISIBLE); szukajTv(); return;
+        }
         if (ostatni && z.getString("ip", null) != null) {
             Szukaj.Tv tv = new Szukaj.Tv(); tv.id = z.getString("id", ""); tv.nazwa = z.getString("nazwa", "telewizor"); tv.model = ""; tv.ip = z.getString("ip", ""); tv.port = z.getInt("port", 8009);
             polacz(tv, z.getString("sesja", null));
@@ -160,7 +172,7 @@ public class WyborActivity extends Activity {
     }
     private void porazka(String powod) {
         if (gotowe || isFinishing()) return;
-        laczy = false; lista.setVisibility(View.VISIBLE); tytul.setText("Wybierz telewizor");
+        laczy = false; inny.setVisibility(View.GONE); lista.setVisibility(View.VISIBLE); tytul.setText("Wybierz telewizor");
         if (ostatni && "zamknięty na telewizorze".equals(powod)) {      // odtwarzacz na telewizorze już zamknięty: uruchamiamy go od nowa
             ostatni = false; SharedPreferences z = TvService.pamiec(this); Szukaj.Tv t = new Szukaj.Tv();
             t.id = z.getString("id", ""); t.nazwa = z.getString("nazwa", "telewizor"); t.model = ""; t.ip = z.getString("ip", ""); t.port = z.getInt("port", 8009);

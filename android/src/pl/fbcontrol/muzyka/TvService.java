@@ -94,7 +94,7 @@ public class TvService extends Service {
             if (st == null) { if (s == null) { zakoncz(); return START_NOT_STICKY; } zacznij(p.getString("id", ""), p.getString("nazwa", "telewizor"), p.getString("ip", ""), p.getInt("port", 8009), s); }
         } else if (POLACZ.equals(i.getAction())) {
             String nowe = i.getStringExtra("id");
-            if (st != null && st.polaczono() && id.equals(nowe)) { st.rzut().obudz(); Most.wyslij(st.stan()); WyborActivity.udaloSie(); }
+            if (st != null && st.polaczono() && id.equals(nowe)) { st.rzut().przywolaj(); Most.wyslij(st.stan()); WyborActivity.udaloSie(); }
             else zacznij(nowe, i.getStringExtra("nazwa"), i.getStringExtra("ip"), i.getIntExtra("port", 8009), i.getStringExtra("sesja"));
         } else if (KLAWISZ.equals(i.getAction())) {
             if (st == null) { zakoncz(); return START_NOT_STICKY; }
@@ -111,7 +111,7 @@ public class TvService extends Service {
         czuwaj.acquire(); try { wifi.acquire(); } catch (Exception e) { /* i tak działa */ }
         ms.setActive(true);
         Most.log("łączę: " + nazwa + " " + ip + (sesja != null ? " (wznowienie)" : ""));
-        st.start(ip, port, sesja, MAX_SZUKANIA);
+        st.start(ip, port, id, sesja, MAX_SZUKANIA);
         odswiez();
     }
 
@@ -136,6 +136,7 @@ public class TvService extends Service {
             return a[0];
         }
         @Override public void log(String s) { Most.log(s); }
+        @Override public void info(String t) { if (s == st) WyborActivity.powiedz(t); }
     }
     private final Runnable odswiezanie = new Runnable() { @Override public void run() { odswiez(); } };
 

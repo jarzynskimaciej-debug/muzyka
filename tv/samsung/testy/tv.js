@@ -15,6 +15,7 @@ const srv = http.createServer((q, r) => {
 });
 const wss = new WebSocketServer({ server: srv });
 wss.on('connection', (s, q) => {
+  if (st.power === 'off') return s.terminate();
   const u = new URL(q.url, 'http://x'), name = u.pathname.split('/').pop(), id = 'k' + nr++, c = ch.get(name) || new Map(); ch.set(name, c);
   const info = { id, attributes: { name: u.searchParams.get('name') }, isHost: false, connectTime: Date.now() };
   for (const [, x] of c) x.s.send(JSON.stringify({ event: 'ms.channel.clientConnect', data: info }));

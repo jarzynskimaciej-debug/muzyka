@@ -96,7 +96,8 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
 - W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
-## Aplikacja na Androida (Muzyka.apk, wersja 2.2 z 24.12.2026)
+## Aplikacja na Androida (Muzyka.apk, wersja 2.3 z 29.12.2026)
+- 2.3: `RzutSamsung.java` — to samo dla Samsunga co na laptopie (szukanie SSDP, budzenie, uruchomienie FBC Muzyki, stałe połączenie). Zapamiętany Samsung (port 0) łączy się od razu po dotknięciu ikonki, „Inny telewizor” pokazuje listę.
 - Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle; biblioteka API 23, nowsze funkcje przez refleksję,
   `foregroundServiceType` wstawia skrypt). Przy zmianie Javy podbić `versionCode` w manifeście i `WERSJA` w Most.java. Instaluje się na starą, nic nie ginie.
 - To „Trusted Web Activity”: otwiera stronę na pełnym ekranie w silniku Chrome (wspólna pamięć z Chrome — hasło i utwory zostają,
@@ -150,6 +151,7 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - **Połączenie:** kanał telewizora `ws://<ip>:8001/api/v2/channels/pl.fbcontrol.muzyka`, zdarzenia `fbc.do` (do telewizora) i `fbc.od` (z telewizora), treść = te same wiadomości co między stroną a programem (most.js). Aplikacja udaje odbiornik Google Cast (LOAD, QUEUE_…, MEDIA_STATUS), więc tv.js jest wspólny; `TV.own` = to nasza aplikacja.
   Uruchomienie: `POST /api/v2/applications/FBCmuzyka1.Muzyka` (działa też jako „na wierzch”). Pierwsze połączenie z nowego urządzenia: na telewizorze „Zezwól”.
 - **Biblioteka:** strona wysyła ją sama (`sendLibrary`/`tvLibrary`: tytuły, playlisty, teksty, kolory i klucze do pojedynczych plików, kawałki po 16 tys. znaków), telewizor zapamiętuje i gra potem z samego pilota. Hasła nie dostaje. Dźwięk i okładki przez ten sam Worker.
+- **29.12.2026, 01:12: wgrane i zagrało na jego telewizorze** (instalacja z klucza „legacy” przeszła za pierwszym razem, pytania „Zezwól” na tym kanale nie było). Budzenie wyłączonego telewizora sprawdzone tylko na udawanym.
 - Testy: `tv/samsung/testy` (udawany telewizor + Electron 4.2.12 = Chromium 69 + Proba.exe).
 
 ## Program na Windows (Muzyka.exe, wersja 1.0 z 28.12.2026)

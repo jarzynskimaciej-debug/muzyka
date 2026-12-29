@@ -146,6 +146,7 @@
     const c = cur(); if (!c) return null;
     const one = (x) => ({ itemId: x.n, media: { contentType: 'audio/mp4', duration: x.d, customData: { id: x.i } } });
     const o = { mediaSessionId: PL.sesja, playerState: PL.state, currentTime: pos(), currentItemId: c.n, repeatMode: PL.rep, media: one(c).media };
+    o.media.metadata = { title: c.t, artist: c.s, images: c.c ? [{ url: c.c }] : [] };   // telefon pokazuje to na ekranie blokady
     if (PL.idle) o.idleReason = PL.idle;
     if (full) { const a = Math.max(0, Math.min(PL.i - 10, PL.q.length - 60)); o.items = PL.q.slice(a, a + 60).map(one); }
     return o;

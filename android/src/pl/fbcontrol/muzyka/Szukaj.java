@@ -13,14 +13,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Szuka telewizorów z Google Cast w domowej sieci (mDNS, usługa _googlecast._tcp). Bez klas Androida. */
+/** Szuka telewizorów w domowej sieci: Google Cast (mDNS, usługa _googlecast._tcp) i Samsungi bez niego (SSDP, port 0). Bez klas Androida. */
 final class Szukaj {
     static final class Tv {
         String id, nazwa, model, ip; int port = 8009;
         @Override public String toString() { return nazwa + " (" + model + ") " + ip + ":" + port + " " + id; }
     }
     interface Znaleziono { void tv(Tv t); }
-    static final String GRUPA = "224.0.0.251"; static int PORT = 5353;
+    static final String GRUPA = "224.0.0.251"; static int PORT = 5353, PORT_SSDP = 1900;
     private volatile boolean stop;
     private final List<DatagramSocket> gniazda = new ArrayList<DatagramSocket>();
     void stop() { stop = true; synchronized (gniazda) { for (DatagramSocket g : gniazda) g.close(); } }
@@ -35,6 +35,7 @@ final class Szukaj {
                 for (final InetAddress a : Collections.list(n.getInetAddresses())) {
                     if (!(a instanceof Inet4Address)) continue;
                     Thread t = new Thread(new Runnable() { @Override public void run() { pytaj(a, ms, z, bylo); } }, "szukaj"); t.start(); l.add(t);
+                    Thread u = new Thread(new Runnable() { @Override public void run() { samsung(a, ms, z, bylo); } }, "szukaj-samsung"); u.start(); l.add(u);
                 }
             }
             for (Thread t : l) t.join(ms + 500);
@@ -57,6 +58,28 @@ final class Szukaj {
                 DatagramPacket o = new DatagramPacket(b, b.length);
                 try { g.receive(o); } catch (SocketTimeoutException e) { continue; }
                 for (Tv tv : czytaj(b, o.getLength(), o.getAddress().getHostAddress())) if (bylo.put(tv.id + tv.ip, true) == null) z.tv(tv);
+            }
+        } catch (Exception e) { /* ta karta sieciowa się nie nadaje */ }
+        finally { if (g != null) g.close(); }
+    }
+    /** Samsung bez Google Cast: odpowiada na SSDP, a przedstawia się na porcie 8001. */
+    private void samsung(InetAddress a, long ms, final Znaleziono z, final Map<String, Boolean> bylo) {
+        DatagramSocket g = null;
+        try {
+            g = new DatagramSocket(new InetSocketAddress(a, 0));
+            synchronized (gniazda) { gniazda.add(g); }
+            byte[] q = RzutSamsung.PYTANIE.getBytes("UTF-8"), b = new byte[4000];
+            DatagramPacket p = new DatagramPacket(q, q.length, InetAddress.getByName(PORT_SSDP == 1900 ? "239.255.255.250" : "127.0.0.1"), PORT_SSDP);
+            long start = System.nanoTime() / 1000000L, nast = 0; int ile = 0;
+            while (!stop) {
+                long t = System.nanoTime() / 1000000L - start;
+                if (t > ms) break;
+                if (t >= nast) { try { g.send(p); } catch (Exception e) { /* spróbujemy za chwilę */ } ile++; nast = t + (ile < 3 ? 500 : 2500); }
+                g.setSoTimeout((int) Math.max(20, Math.min(nast - t, ms - t)));
+                DatagramPacket o = new DatagramPacket(b, b.length);
+                try { g.receive(o); } catch (SocketTimeoutException e) { continue; }
+                final String ip = o.getAddress().getHostAddress();
+                if (bylo.put("ssdp " + ip, true) == null) { Tv tv = RzutSamsung.sprawdz(ip); if (tv != null && !stop) z.tv(tv); }
             }
         } catch (Exception e) { /* ta karta sieciowa się nie nadaje */ }
         finally { if (g != null) g.close(); }

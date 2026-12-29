@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.7.0';
-import { createTV, castable } from './tv.js?v=1.7.0';
-import { createLyrics } from './teksty.js?v=1.7.0';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.0';
+import * as K from './crypto.js?v=1.7.1';
+import { createTV, castable } from './tv.js?v=1.7.1';
+import { createLyrics } from './teksty.js?v=1.7.1';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.7.1';
 
-const VERSION = '1.7.0';
+const VERSION = '1.7.1';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -1987,6 +1987,7 @@ function renderTV() {
 }
 async function openTV() {
   if (RZ.on) return razemSheet();
+  if (TV.on && TV.own && TV.linking && !PROG) { TV.send({ t: 'przywolaj' }); return toast('Włączam telewizor…'); }   // był połączony, a zgasł
   if (TV.on && !(PROG && TV.linking)) return tvSheet();
   if (!navigator.onLine) return toast('Do grania na telewizorze potrzebny jest internet.');
   if (PROG) return linkTV();

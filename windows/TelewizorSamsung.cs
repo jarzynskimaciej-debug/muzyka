@@ -162,9 +162,10 @@ sealed class Samsungowy : IPolaczenie {
     D d = Js.Ob(m, "data") ?? Js.Czytaj(Js.Te(m, "data")); if (d == null) return;
     string t = Js.Te(d, "t"); slyszano = Czas.Ms;
     if (t == "stan") {
-      bool nowy = tvId == null; tvId = od; uruchamiaj = false; uruchomiono = 0;
+      bool nowy = tvId == null, naWierzch = nowy && uruchamiaj && uruchomiono == 0; tvId = od; uruchamiaj = false; uruchomiono = 0;
       lock (klucz) { stan = new D(d); polaczono = true; laczy = false; }
       w.DoStrony(Stan()); w.Zmiana();
+      if (naWierzch) Przywolaj();   // Muzyka działała w tle pod innym programem
       Tuple<D, long>[] l; lock (zalegle) { l = zalegle.ToArray(); zalegle.Clear(); }
       foreach (var y in l) if (Czas.Ms - y.Item2 < 12000) Nadaj(y.Item1); else Nie(y.Item1);
       if (nowy) w.Log("Muzyka na telewizorze " + Js.Te(d, "tv") + ", biblioteka „" + Js.Te(d, "bib") + "”");

@@ -17,6 +17,7 @@ final class Sterownik implements Rzut.Sluchacz {
         void koniec(boolean przezNas, String powod);
         String[] nowyAdres();
         void log(String s);
+        void info(String s);
     }
     private final Wyjscie w;
     final String nazwa;
@@ -29,8 +30,9 @@ final class Sterownik implements Rzut.Sluchacz {
     private JSONObject ladowanie; private JSONArray kolejka; private boolean ratuje; private int bledy; private long bladOd;
 
     Sterownik(String nazwa, Wyjscie w) { this.nazwa = nazwa; this.w = w; }
-    void start(String ip, int port, String sesja, long maxSzukania) {
-        rzut = new Rzut(ip, port, sesja, maxSzukania, this);
+    /** port 0: Samsung z własną aplikacją FBC Muzyka (id = jego adres do budzenia). */
+    void start(String ip, int port, String id, String sesja, long maxSzukania) {
+        rzut = port == 0 ? new RzutSamsung(ip, id, sesja == null, maxSzukania, this) : new Rzut(ip, port, sesja, maxSzukania, this);
         Thread t = new Thread(rzut, "telewizor"); t.start();
     }
     Rzut rzut() { return rzut; }
@@ -54,7 +56,7 @@ final class Sterownik implements Rzut.Sluchacz {
                 for (Iterator<String> i = s.keys(); i.hasNext(); ) { String k = i.next(); media.put(k, s.get(k)); }
                 if (s.has("currentTime") || s.has("playerState")) mediaOd = teraz();
             }
-            if (s != null && "IDLE".equals(s.optString("playerState")) && "ERROR".equals(s.optString("idleReason"))) ratuj();
+            if (s != null && rzut.port() != 0 && "IDLE".equals(s.optString("playerState")) && "ERROR".equals(s.optString("idleReason"))) ratuj();
             if (polaczono) w.doStrony(new JSONObject().put("t", "media").put("s", s == null ? JSONObject.NULL : s));
         } catch (JSONException e) { w.log("media: " + e); }
         w.zmiana();
@@ -69,12 +71,15 @@ final class Sterownik implements Rzut.Sluchacz {
     }
     @Override public String[] nowyAdres() { return w.nowyAdres(); }
     @Override public void log(String s) { w.log(s); }
+    @Override public void info(String s) { w.info(s); }
+    @Override public void strona(JSONObject o) { w.doStrony(o); }
 
     // ------------------------------------------------------------------ strona
     synchronized JSONObject stan() {
         JSONObject o = new JSONObject();
         try {
             o.put("t", "stan").put("on", polaczono).put("laczy", laczy).put("name", nazwa).put("level", glos).put("muted", cisza).put("fixed", stala);
+            rzut.dodatki(o);
             if (media != null) { JSONObject m = new JSONObject(media.toString()); m.put("currentTime", pozycja()); o.put("media", m); }
         } catch (JSONException e) { /* nic */ }
         return o;
@@ -85,6 +90,8 @@ final class Sterownik implements Rzut.Sluchacz {
         if ("media".equals(t) && o.optJSONObject("m") != null) { zapamietaj(o.optJSONObject("m")); rzut.media(o.optJSONObject("m"), o.optInt("id", -2)); }
         else if ("glos".equals(t)) rzut.ustawGlosnosc(o.has("level") ? Double.valueOf(o.optDouble("level")) : null, o.has("muted") ? Boolean.valueOf(o.optBoolean("muted")) : null);
         else if ("stop".equals(t)) rzut.zatrzymaj();
+        else if ("przywolaj".equals(t)) rzut.przywolaj();
+        else rzut.surowe(o);
     }
 
     // ------------------------------------------------------------------ telewizor nie wczytał utworu (np. chwilowy brak internetu)
@@ -158,7 +165,11 @@ final class Sterownik implements Rzut.Sluchacz {
         for (int i = 0; a != null && i < a.length(); i++) { JSONObject x = a.optJSONObject(i); if (x != null && x.optInt("itemId", -2) == c && x.optJSONObject("media") != null) return x.optJSONObject("media"); }
         return media.optJSONObject("media");
     }
-    private JSONObject opis() { JSONObject u = utwor(); return u == null ? null : u.optJSONObject("metadata"); }
+    private JSONObject opis() {
+        JSONObject u = utwor(), m = u == null ? null : u.optJSONObject("metadata");
+        if (m == null && media != null && media.optJSONObject("media") != null) m = media.optJSONObject("media").optJSONObject("metadata");
+        return m;
+    }
     synchronized String tytul() { JSONObject m = opis(); return m == null ? "" : m.optString("title"); }
     synchronized String wykonawca() { JSONObject m = opis(); return m == null ? "" : m.optString("artist"); }
     synchronized String okladka() {

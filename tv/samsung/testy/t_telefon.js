@@ -1,0 +1,31 @@
+// Aplikacja na telefonie (RzutSamsung.java, Sterownik.java) + prawdziwy ekran telewizora w Chromium 69 + udawany Samsung.
+const { spawn, spawnSync } = require('child_process'), dgram = require('dgram'), fs = require('fs'), http = require('http');
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log((c ? 'OK   ' : 'BŁĄD ') + t); };
+const czekaj = async (f, ms = 15000) => { const e = Date.now() + ms; while (Date.now() < e) { const v = await f(); if (v) return v; await sleep(60); } return null; };
+const set = (o) => new Promise((ok) => { const r = http.request({ port: 18001, path: '/_', method: 'POST' }, (x) => { let b = ''; x.on('data', (y) => b += y); x.on('end', () => ok(JSON.parse(b))); }); r.end(JSON.stringify(o || {})); });
+const zamknijEkran = () => spawnSync('pkill', ['-f', 'electron --no-sandbox elapp']);
+const JAVA = ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dsun.stdout.encoding=UTF-8', '-Dsamsung=18001', '-cp', 'cls:/usr/share/java/com.android.json.jar', 'pl.fbcontrol.muzyka.Proba'], CT = '/home/claude/work/casttest';
+(async () => {
+  fs.rmSync('/tmp/prof2', { recursive: true, force: true }); const plan = '/tmp/plan2.json'; fs.writeFileSync(plan, JSON.stringify([['czekaj', 600000]]));
+  const TVP = spawn('node', ['tv.js'], { env: { ...process.env, PORT: 18001, APP: '0', LAUNCH: `PROFIL=/tmp/prof2 PLAN=${plan} exec xvfb-run -a -s "-screen 0 1920x1080x24" /home/claude/work/tizen/el/electron --no-sandbox elapp > /tmp/el.log 2>&1` }, stdio: 'inherit' }); await sleep(700);
+  const ss = dgram.createSocket('udp4'); ss.bind(11900, '127.0.0.1'); ss.on('message', (m, r) => ss.send('HTTP/1.1 200 OK\r\nSERVER: Samsung\r\n\r\n', r.port, r.address));
+  const wo = dgram.createSocket('udp4'); wo.bind(19009, '127.0.0.1'); let pobudki = 0; wo.on('message', async (m) => { if (m.toString('hex') !== 'f'.repeat(12) + '445ce910ce00'.repeat(16)) return ok(false, 'zła pobudka'); if (!pobudki++) { await sleep(2500); await set({ power: 'on' }); } });
+  const w = await new Promise((r) => { const p = spawn('java', [...JAVA, 'szukaj', '15353'], { cwd: CT }); let b = ''; p.stdout.on('data', (d) => b += d); p.on('exit', () => r(b)); }); ok(/QLED jarzynowy \(Samsung QE55Q60TAUXXH\) 127\.0\.0\.1:0 samsung:44:5c:e9:10:ce:00/.test(w), 'telefon znajduje telewizor'); if (bad) console.log(w);
+  const P = spawn('java', JAVA, { cwd: CT, stdio: ['pipe', 'pipe', 'ignore'] }); P.o = []; let z = ''; P.stdout.on('data', (d) => { z += d; let i; while ((i = z.indexOf('\n')) >= 0) { const o = JSON.parse(z.slice(0, i)); z = z.slice(i + 1); P.o.push(o); if (process.env.GADAJ && (o.log || o.info || o.koniec)) console.log('   #', JSON.stringify(o)); } });
+  const c = (cmd, o) => P.stdin.write(JSON.stringify({ cmd, ...o }) + '\n'), st = (o) => c('strona', { o }), ma = (f, ms) => czekaj(() => { const x = P.o.find((y) => y.strona && f(y.strona)); return x && x.strona; }, ms), ek = () => { const l = P.o.filter((x) => x.ekran); return l.length ? l[l.length - 1].ekran : {}; }, czysc = () => { P.o = P.o.filter((x) => x.ekran).slice(-1); };
+  const polacz = (o) => c('polacz', { name: 'QLED jarzynowy', ip: '127.0.0.1', port: 0, id: 'samsung:44:5c:e9:10:ce:00', ...o });
+  polacz(); ok(await czekaj(() => P.o.find((x) => x.koniec && /Wgraj ją raz/.test(x.koniec.r)), 20000), 'bez aplikacji: jasne zdanie, co zrobić'); await set({ app: true });
+  czysc(); polacz(); let s = await ma((o) => o.t === 'stan' && o.on, 40000); ok(s && s.tv && s.bib === '' && s.level === 1, 'uruchamia Muzykę i łączy się');
+  const lib = fs.readFileSync('lib.json', 'utf8'), n = 16000, ile = Math.ceil(lib.length / n); for (let i = 0; i < ile; i++) st({ t: 'bib', v: 'v1', nr: i, ile, d: lib.slice(i * n, i * n + n) }); ok(await ma((o) => o.t === 'maBib' && o.b === 'v1'), 'biblioteka z telefonu na telewizorze');
+  const L = JSON.parse(lib), item = (x) => ({ media: { contentId: 'https://x/' + x.i + '.m4a?k=' + x.k, contentType: 'audio/mp4', metadata: { title: x.t }, customData: { id: x.i } } }), items = L.t.slice(0, 5).map(item);
+  st({ t: 'media', id: 11, m: { type: 'LOAD', media: items[1].media, autoplay: true, currentTime: 20, queueData: { items, startIndex: 1, startTime: 20, repeatMode: 'REPEAT_ALL', name: 'Chill' } } }); ok(await ma((o) => o.t === 'odp' && o.id === 11 && o.ok), 'kolejka przyjęta');
+  ok(await czekaj(() => ek().gra && ek().poz > 20.5 && ek().tytul === L.t[1].t), 'ekran blokady: tytuł i czas'); ok(/\.jpg/.test(ek().img), 'ekran blokady: okładka');
+  c('nast'); ok(await czekaj(() => ek().tytul === L.t[2].t), 'przycisk „następna” z ekranu blokady'); c('przelacz'); ok(await czekaj(() => !ek().gra), 'pauza z ekranu blokady'); c('przelacz'); ok(await czekaj(() => ek().gra), 'dalej');
+  czysc(); await set({ zerwij: 1 }); ok(await ma((o) => o.t === 'stan' && o.laczy), 'zerwanie widać'); ok(await ma((o) => o.t === 'stan' && o.on && !o.laczy && o.media && o.media.playerState === 'PLAYING', 20000), 'wraca samo, muzyka gra dalej');
+  let q = await set(); const l0 = q.launches; st({ t: 'przywolaj' }); await sleep(900); q = await set(); ok(q.launches === l0 + 1, '„Pokaż Muzykę na telewizorze”');
+  czysc(); zamknijEkran(); ok(await czekaj(() => P.o.find((x) => x.koniec), 12000), 'zamknięcie pilotem kończy'); await sleep(1500);
+  await set({ power: 'off', zerwij: 1, running: false }); czysc(); polacz(); ok(await czekaj(() => P.o.find((x) => x.info === 'Włączam telewizor…')), 'budzi wyłączony telewizor'); s = await ma((o) => o.t === 'stan' && o.on, 60000); ok(s && s.bib === 'v1' && pobudki > 0, 'telewizor wstał i jest na Muzyce, z biblioteką');
+  await sleep(1000); zamknijEkran(); await set({ power: 'off', zerwij: 1, running: false }); pobudki = 0; await sleep(2500); czysc(); st({ t: 'przywolaj' }); ok(await ma((o) => o.t === 'stan' && o.on && !o.laczy, 60000), 'zgasł w trakcie: dotknięcie włącza go znowu');
+  czysc(); st({ t: 'stop' }); ok(await ma((o) => o.t === 'koniec' && o.user), '„graj znowu na tym urządzeniu”');
+  console.log(bad ? bad + ' BŁĘDÓW' : 'WSZYSTKO DOBRZE'); P.kill('SIGKILL'); TVP.kill(); zamknijEkran(); process.exit(bad ? 1 : 0);
+})();
