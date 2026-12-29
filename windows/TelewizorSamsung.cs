@@ -30,8 +30,8 @@ static class Aplikacja {
       using (var o = (HttpWebResponse)r.GetResponse()) return (int)o.StatusCode;
     } catch (WebException e) { var o = e.Response as HttpWebResponse; if (o == null) return 0; using (o) return (int)o.StatusCode; } catch { return 0; }
   }
-  /// <summary>true: jest, false: nie ma, null: telewizor nie odpowiada.</summary>
-  public static bool? Jest(string ip) { int k = Pytaj(ip, "GET", 4000); return k == 0 ? (bool?)null : k == 200; }
+  /// <summary>true: jest, false: telewizor mówi, że nie ma (404), null: nie wiadomo.</summary>
+  public static bool? Jest(string ip) { int k = Pytaj(ip, "GET", 4000); return k == 200 ? true : k == 404 ? (bool?)false : null; }
   /// <summary>Uruchamia Muzykę albo wyciąga ją na wierzch, gdy telewizor pokazuje coś innego.</summary>
   public static int Uruchom(string ip) { return Pytaj(ip, "POST", 8000); }
 }
@@ -138,7 +138,7 @@ sealed class Samsungowy : IPolaczenie {
         if (uruchamiaj) {
           if (t - uruchomiono > 9000 && t - start > 900) {
             uruchomiono = t; int k = Aplikacja.Uruchom(ip); w.Log("uruchamiam Muzykę na telewizorze: " + k);
-            if (k == 404) { koniec = "brak aplikacji"; x.Dispose(); }
+            if (k == 404) { if (t - start > 60000) { koniec = "brak aplikacji"; x.Dispose(); } else uruchomiono = t - 6000; }   // tuż po włączeniu telewizor jeszcze nie zna swoich aplikacji
           }
           if (t - start > 90000) { koniec = "nie uruchomił Muzyki"; x.Dispose(); }
         } else if (t - Math.Max(start, znikl) > 4000) { koniec = "zamknięty na telewizorze"; x.Dispose(); }

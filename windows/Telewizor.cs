@@ -641,7 +641,7 @@ sealed class Telewizor {
           lock (klucz) laczy = false; return;
         }
         if (!Wlacz(t)) { Nie("Telewizor się nie włączył. Włącz go pilotem i kliknij znowu."); Rada(t); return; }
-        if (!t.Cast && Aplikacja.Jest(t.Ip) == false) { Zapisz(); Nie(null); ThreadPool.QueueUserWorkItem(x => Zainstaluj(t)); return; }
+        if (!t.Cast && Brak(t)) { Zapisz(); Nie(null); ThreadPool.QueueUserWorkItem(x => Zainstaluj(t)); return; }
         Info("Łączę z: " + t.Nazwa);
         Polacz(t, null);
       } catch (Exception e) { log("łączenie: " + e); Nie("Nie udało się połączyć z telewizorem."); }
@@ -672,6 +672,15 @@ sealed class Telewizor {
 
   // ---------------------------------------------------------------- pierwszy raz: wgranie aplikacji na telewizor
   public static string AdresPaczki = "https://muzyka.fbcontrol.pl/tv/samsung/Muzyka.wgt";
+  /// <summary>Tuż po włączeniu telewizor potrafi mówić „nie ma takiej aplikacji”, choć ona jest (29.12.2026: nowy laptop niepotrzebnie kazał wpisywać adres).
+  /// Wierzymy mu dopiero, gdy powtarza to dłużej; telewizorowi z biblioteki, który Muzykę już miał, najdłużej.</summary>
+  bool Brak(Tv t, int najdluzej = 60000) {
+    if (Aplikacja.Jest(t.Ip) != false) return false;
+    bool mial; lock (klucz) mial = znane.Any(x => x.Id == t.Id || x.Mac.Intersect(t.Mac).Any());
+    log("telewizor mówi, że nie ma Muzyki; pytam dalej"); Info("Czekam, aż telewizor się uruchomi…");
+    for (long start = Czas.Ms; Czas.Ms - start < Math.Min(najdluzej, mial ? 60000 : 15000); ) { Thread.Sleep(2000); if (Aplikacja.Jest(t.Ip) == true) { log("jednak jest"); return false; } }
+    return Aplikacja.Jest(t.Ip) == false;
+  }
   void Zainstaluj(Tv t) {
     if (czeka) return; czeka = true;
     try {
@@ -679,14 +688,15 @@ sealed class Telewizor {
       while (Czas.Ms - start < 30 * 60000L) {   // czekamy, aż telewizor po włączeniu trybu dewelopera uruchomi się ponownie, i kończymy sami
         D d = Js.Ob(Samsung.Opis(t.Ip, 2000), "device");
         if (d != null && Aplikacja.Jest(t.Ip) == true) break;
-        if (d != null && Js.Te(d, "developerMode") == "1" && Port(t.Ip, Wgrywanie.Port, 2000)) {
+        string adr = d == null || Js.Te(d, "developerMode") != "1" ? "" : Js.Te(d, "developerIP");   // tryb dewelopera włączony dla innego komputera: najpierw zmiana adresu
+        if (d != null && Js.Te(d, "developerMode") == "1" && (adr == "" || adr == mojIp || mojIp == "") && Port(t.Ip, Wgrywanie.Port, 2000)) {
           Info("Wgrywam Muzykę na telewizor…");
           byte[] p; using (var w = new WebClient()) p = w.DownloadData(AdresPaczki + "?t=" + DateTime.UtcNow.Ticks);
           string zle = Wgrywanie.Wgraj(t.Ip, p, log);
-          if (zle != "") { string adr = Js.Te(d, "developerIP"); doStrony(new D { { "t", "instrukcja" }, { "krok", "blad" }, { "ip", mojIp }, { "jest", adr }, { "txt", zle } }); Info("Telewizor nie przyjął aplikacji.", true); return; }
+          if (zle != "") { doStrony(new D { { "t", "instrukcja" }, { "krok", "blad" }, { "ip", mojIp }, { "jest", adr }, { "txt", zle } }); Info("Telewizor nie przyjął aplikacji.", true); return; }
           Info("Gotowe. Muzyka jest na telewizorze."); break;
         }
-        if (!mowione) { mowione = true; log("aplikacji nie ma na telewizorze, mój adres " + mojIp); doStrony(instrukcja = new D { { "t", "instrukcja" }, { "krok", "tryb" }, { "ip", mojIp }, { "nazwa", t.Nazwa } }); }
+        if (!mowione) { mowione = true; log("aplikacji nie ma na telewizorze, mój adres " + mojIp); doStrony(instrukcja = new D { { "t", "instrukcja" }, { "krok", "tryb" }, { "ip", mojIp }, { "jest", adr }, { "nazwa", t.Nazwa } }); }
         Thread.Sleep(3000);
       }
       if (Aplikacja.Jest(t.Ip) != true) return;
@@ -731,7 +741,9 @@ sealed class Telewizor {
       bool powrot = Powrot, bylo = zapisana != null, znowu = !przezNas && Czas.Ms < T.chce; T.chce = 0;
       lock (T.klucz) { T.st = null; T.wyj = null; T.laczy = false; if (powod != "zgubiony") T.sesja = null; }
       T.Zapisz();
-      if (powod == "brak aplikacji") { T.Nie(null); ThreadPool.QueueUserWorkItem(x => T.Zainstaluj(Tv)); return; }
+      if (powod == "brak aplikacji") {
+        ThreadPool.QueueUserWorkItem(x => { if (T.Brak(Tv, 5000)) { T.Nie(null); T.Zainstaluj(Tv); } else T.Nie("Telewizor nie uruchomił Muzyki. Kliknij jeszcze raz."); }); return;
+      }
       if (znowu) { T.Polacz(Tv, null); return; }   // kliknięto „telewizor”, a on po włączeniu ma już zamknięty odtwarzacz: uruchom go od nowa
       if (!bylo && !powrot && !przezNas) T.Nie("Telewizor " + powod + ". Kliknij jeszcze raz."); else T.doStrony(new D { { "t", "anulowano" } });
     }

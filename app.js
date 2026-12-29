@@ -1,10 +1,10 @@
-import * as K from './crypto.js?v=1.9.0';
-import { createTV, castable } from './tv.js?v=1.9.0';
-import { createLyrics } from './teksty.js?v=1.9.0';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.0';
-import { createZdalnie } from './zdalnie.js?v=1.9.0';
+import * as K from './crypto.js?v=1.9.1';
+import { createTV, castable } from './tv.js?v=1.9.1';
+import { createLyrics } from './teksty.js?v=1.9.1';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.1';
+import { createZdalnie } from './zdalnie.js?v=1.9.1';
 
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -1013,13 +1013,14 @@ function tvInstall(o) {
       h('li', {}, 'Wyłącz telewizor pilotem, nie z gniazdka, i kliknij w Muzyce ikonkę telewizora.')),
     h('p', { class: 'tv-info' }, 'Telewizor: ' + (o.nazwa || '') + ' (' + (o.txt || '') + '), ten komputer: ' + (o.ip || 'brak adresu') + '. Oba muszą być w tej samej sieci.')));
   if (o.krok === 'gotowe') return closeSheet();
-  if (o.krok === 'blad') return sheet('Telewizor nie przyjął aplikacji', h('div', { class: 'prompt' }, h('p', {}, o.jest && o.jest !== o.ip ? 'W telewizorze jest wpisany adres ' + o.jest + ', a ten laptop ma ' + o.ip + '. Popraw go i kliknij ikonkę telewizora jeszcze raz.' : 'Kliknij ikonkę telewizora jeszcze raz. Jeśli to się powtórzy, pokaż mi to zdanie:'), h('p', { class: 'tv-info' }, o.txt)));
+  const inny = o.jest && o.ip && o.jest !== o.ip;      // w telewizorze jest wpisany adres innego komputera
+  if (o.krok === 'blad' && !inny) return sheet('Telewizor nie przyjął aplikacji', h('div', { class: 'prompt' }, h('p', {}, 'Kliknij ikonkę telewizora jeszcze raz. Jeśli to się powtórzy, pokaż mi to zdanie:'), h('p', { class: 'tv-info' }, o.txt)));
   sheet('Muzyka na Twój telewizor', h('div', { class: 'prompt' },
     h('p', {}, 'Ten jeden raz potrzebny jest pilot, potem wystarczy jedno kliknięcie.'),
     h('ol', { class: 'win-steps' },
       h('li', {}, 'Naciśnij na pilocie domek i wejdź w „Apps” (Aplikacje).'),
       h('li', {}, 'Wpisz tam 1 2 3 4 5. Cyfry pokazuje przycisk „123”.'),
-      h('li', {}, 'Włącz „Developer mode” (On), a w „Host PC IP” wpisz:', h('b', { class: 'tv-ip' }, o.ip), 'i naciśnij OK.'),
+      h('li', {}, inny ? '„Developer mode” zostaw na On, a w „Host PC IP” zamiast ' + o.jest + ' wpisz:' : 'Włącz „Developer mode” (On), a w „Host PC IP” wpisz:', h('b', { class: 'tv-ip' }, o.ip), 'i naciśnij OK.'),
       h('li', {}, 'Przytrzymaj przycisk wyłączania na pilocie, aż telewizor zgaśnie i sam włączy się znowu.')),
     h('p', {}, 'Zostaw Muzykę otwartą na laptopie. Gdy telewizor wstanie, program sam wgra aplikację i ją włączy.')));
 }
