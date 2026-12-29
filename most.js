@@ -32,7 +32,7 @@ export function createMost({ open, link, razem, known, own }) {
   const waiting = new Map(), vol = { level: 1, muted: false, fixed: false };
   const send = (o) => { try { port.postMessage(JSON.stringify(o)); } catch (e) { console.warn('most', e); } };
   const cmd = (m) => new Promise((ok, err) => {
-    const id = no++, t = setTimeout(() => { waiting.delete(id); err('timeout'); }, 20000);
+    const id = no++, t = setTimeout(() => { waiting.delete(id); err('timeout'); }, linking ? 75000 : 20000);   // telewizor może się dopiero budzić
     waiting.set(id, (o) => { clearTimeout(t); waiting.delete(id); if (o.ok) ok(null); else err(o.r || 'błąd'); });
     send({ t: 'media', id, m });
   });

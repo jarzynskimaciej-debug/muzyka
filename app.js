@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.8.4';
-import { createTV, castable } from './tv.js?v=1.8.4';
-import { createLyrics } from './teksty.js?v=1.8.4';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.4';
+import * as K from './crypto.js?v=1.8.5';
+import { createTV, castable } from './tv.js?v=1.8.5';
+import { createLyrics } from './teksty.js?v=1.8.5';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.5';
 
-const VERSION = '1.8.4';
+const VERSION = '1.8.5';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);

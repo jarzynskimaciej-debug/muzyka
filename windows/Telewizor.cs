@@ -535,8 +535,13 @@ sealed class Telewizor {
     else if (t == "wybierz") Wybierz(Js.Te(o, "co"), Js.Te(o, "id"));
     else if (t == "przywolaj") { if (s != null) s.Przywolaj(); }
     else if (t == "zapomnij") { lock (klucz) { moj = null; sesja = null; } try { File.Delete(plik); } catch { } }
-    else if (s != null) s.OdStrony(o);
+    else if (s != null) {
+      s.OdStrony(o);
+      if (t == "media" && s is Samsungowy && s.Polaczono && s.Laczy && Gra(Js.Ob(o, "m"))) { log("kliknięto granie, a telewizor śpi: budzę"); Wybierz("ostatni", ""); }   // 29.12.2026: po nocy tylko czekał
+    }
   }
+
+  static bool Gra(D m) { string t = Js.Te(m, "type"); return t == "LOAD" ? !m.ContainsKey("autoplay") || Js.Tak(m, "autoplay") : t == "PLAY" || t == "QUEUE_UPDATE"; }
 
   // ---------------------------------------------------------------- szukanie
   void Rozejrzyj(int ms, Func<bool> stop) {
@@ -690,7 +695,13 @@ sealed class Telewizor {
   sealed class Wyj : Sterownik.IWyjscie {
     public Telewizor T; public Tv Tv; public IPolaczenie S; public bool Powrot; string zapisana; long zapisano;
     bool Moje { get { return T.wyj == this; } }
-    public void DoStrony(D o) { if (Moje) T.doStrony(o); }
+    public void DoStrony(D o) {
+      if (!Moje) return;
+      if (Js.Te(o, "t") == "stan" && o.ContainsKey("mac")) foreach (object x in Js.Tab(o, "mac")) {   // sama aplikacja na telewizorze podaje adresy obu kart: po kablu śpi z inną niż w swoim opisie
+        string m = Convert.ToString(x).ToLowerInvariant(); if (Samsung.Pobudka(m) != null && !Tv.Mac.Contains(m)) { Tv.Mac = Tv.Mac.Concat(new[] { m }).ToList(); zapisana = null; T.log("adres do budzenia: " + m); }
+      }
+      T.doStrony(o);
+    }
     public void Zmiana() {
       if (!Moje || !S.Polaczono) return;
       T.laczy = Powrot = false;

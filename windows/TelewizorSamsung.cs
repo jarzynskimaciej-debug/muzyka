@@ -42,7 +42,7 @@ sealed class Gniazdo : IDisposable {
   public Gniazdo(string ip, int port, string sciezka, int ms) {
     try {
       if (!t.ConnectAsync(ip, port).Wait(ms)) throw new IOException("telewizor nie odpowiada");
-      s = t.GetStream(); s.ReadTimeout = ms; s.WriteTimeout = 8000;
+      s = t.GetStream(); s.ReadTimeout = 20000; s.WriteTimeout = 8000;   // tuż po włączeniu telewizor przyjmuje połączenie, ale odpowiada po kilkunastu sekundach
       var k = new byte[16]; los.GetBytes(k);
       byte[] q = Encoding.ASCII.GetBytes("GET " + sciezka + " HTTP/1.1\r\nHost: " + ip + ":" + port + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + Convert.ToBase64String(k) + "\r\nSec-WebSocket-Version: 13\r\n\r\n");
       s.Write(q, 0, q.Length);
@@ -85,6 +85,7 @@ sealed class Samsungowy : IPolaczenie {
   public const string Kanal = "pl.fbcontrol.muzyka";
   readonly string nazwa; readonly Sterownik.IWyjscie w; readonly object klucz = new object(), sen = new object();
   string ip; long max; Gniazdo g; string tvId; volatile bool stop, budzik, uruchamiaj, przezNas; bool polaczono, laczy = true, pytano; D stan = new D(); long slyszano, uruchomiono, znikl;
+  string ostatni;   // ten sam błąd zapisujemy raz, nie co 15 sekund przez całą noc
   readonly List<Tuple<D, long>> zalegle = new List<Tuple<D, long>>();
   sealed class KoniecEx : Exception { public KoniecEx(string p) : base(p) { } }
 
@@ -101,9 +102,9 @@ sealed class Samsungowy : IPolaczenie {
   void Petla() {
     long dobrze = Czas.Ms; int proba = 0; string powod = null;
     while (!stop) {
-      try { Sluchaj(); } catch (KoniecEx k) { powod = k.Message; break; } catch (Exception e) { if (!stop) w.Log("kanał: " + e.GetBaseException().Message); }
+      try { Sluchaj(); } catch (KoniecEx k) { powod = k.Message; break; } catch (Exception e) { string b = "kanał: " + e.GetBaseException().Message; if (!stop && b != ostatni) w.Log(ostatni = b); }
       Gniazdo x = g; g = null; if (x != null) x.Dispose();
-      if (tvId != null) { dobrze = Czas.Ms; proba = 0; tvId = null; }
+      if (tvId != null) { dobrze = Czas.Ms; proba = 0; tvId = null; ostatni = null; }
       if (stop) break;
       bool bylo; lock (klucz) { bylo = polaczono && !laczy; laczy = true; }
       if (bylo) { D s = Stan(); s.Remove("media"); w.DoStrony(s); w.Zmiana(); }
@@ -129,6 +130,7 @@ sealed class Samsungowy : IPolaczenie {
       long t = Czas.Ms;
       if (!jestem) {
         if (!pytano && t - start > 2500) { pytano = true; w.Info("Jeśli telewizor pyta o pozwolenie, wybierz na nim „Zezwól”."); }
+        if (uruchamiaj && t - start > 4000 && t - uruchomiono > 12000) { uruchomiono = t; w.Log("uruchamiam Muzykę na telewizorze (kanał jeszcze milczy): " + Aplikacja.Uruchom(ip)); }
         if (t - start > 40000) x.Dispose();
         return;
       }
@@ -138,7 +140,7 @@ sealed class Samsungowy : IPolaczenie {
             uruchomiono = t; int k = Aplikacja.Uruchom(ip); w.Log("uruchamiam Muzykę na telewizorze: " + k);
             if (k == 404) { koniec = "brak aplikacji"; x.Dispose(); }
           }
-          if (t - start > 60000) { koniec = "nie uruchomił Muzyki"; x.Dispose(); }
+          if (t - start > 90000) { koniec = "nie uruchomił Muzyki"; x.Dispose(); }
         } else if (t - Math.Max(start, znikl) > 4000) { koniec = "zamknięty na telewizorze"; x.Dispose(); }
         return;
       }
@@ -167,7 +169,7 @@ sealed class Samsungowy : IPolaczenie {
       w.DoStrony(Stan()); w.Zmiana();
       if (naWierzch) Przywolaj();   // Muzyka działała w tle pod innym programem
       Tuple<D, long>[] l; lock (zalegle) { l = zalegle.ToArray(); zalegle.Clear(); }
-      foreach (var y in l) if (Czas.Ms - y.Item2 < 12000) Nadaj(y.Item1); else Nie(y.Item1);
+      foreach (var y in l) if (Czas.Ms - y.Item2 < 75000) Nadaj(y.Item1); else Nie(y.Item1);
       if (nowy) w.Log("Muzyka na telewizorze " + Js.Te(d, "tv") + ", biblioteka „" + Js.Te(d, "bib") + "”");
     }
     else if (od != tvId) return;
@@ -188,7 +190,7 @@ sealed class Samsungowy : IPolaczenie {
     string t = Js.Te(o, "t");
     if (t == "stop") przezNas = true;
     if (tvId != null) { Nadaj(o); if (t == "stop") ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(1500); Porzuc(); }); return; }
-    if (t == "stop") Porzuc(); else if (t == "media") { lock (zalegle) zalegle.Add(Tuple.Create(o, Czas.Ms)); Obudz(); }
+    if (t == "stop") Porzuc(); else if (t == "media") { lock (zalegle) { if (Js.Te(Js.Ob(o, "m"), "type") == "LOAD") zalegle.Clear(); zalegle.Add(Tuple.Create(o, Czas.Ms)); } Obudz(); }
   }
 }
 

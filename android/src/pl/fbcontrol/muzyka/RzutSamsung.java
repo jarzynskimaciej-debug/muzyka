@@ -84,7 +84,10 @@ final class RzutSamsung extends Rzut {
     private int uruchom() { return Integer.parseInt(http("POST", ip, "/api/v2/applications/" + APLIKACJA, 8000)[0]); }
 
     // ------------------------------------------------------------------ budzenie
-    private void pobudka() {
+    private void pobudka() { pobudka(mac); for (String m : MACI) if (!m.equals(mac)) pobudka(m); }
+    /** Adresy kart, które podała sama aplikacja na telewizorze (po kablu śpi z inną niż w swoim opisie). */
+    private static final java.util.Set<String> MACI = new java.util.concurrent.CopyOnWriteArraySet<String>();
+    private void pobudka(String mac) {
         String[] h = mac.split(":"); if (h.length != 6) return;
         byte[] p = new byte[102]; for (int i = 0; i < 6; i++) p[i] = (byte) 255;
         for (int i = 6; i < 102; i++) p[i] = (byte) Integer.parseInt(h[i % 6], 16);
@@ -164,7 +167,7 @@ final class RzutSamsung extends Rzut {
                             if (glucho >= 2) { x.zamknij(); return; }     // telewizor nie słucha (zgasł): od nowa, z budzeniem
                             if (k == 404) { koniec = "nie ma jeszcze aplikacji Muzyka. Wgraj ją raz programem Muzyka na laptopie"; x.zamknij(); return; }
                         }
-                        if (t - start > 60000) { koniec = "nie uruchomił Muzyki"; x.zamknij(); return; }
+                        if (t - start > 90000) { koniec = "nie uruchomił Muzyki"; x.zamknij(); return; }
                     } else if (t - Math.max(start, znikl) > 4000) { koniec = "zamknięty na telewizorze"; x.zamknij(); return; }
                 } else if (t - slyszano > 16000) { x.zamknij(); return; }
                 else if (t - puls > 5000) { puls = t; nadaj(json("puls")); }
@@ -189,12 +192,13 @@ final class RzutSamsung extends Rzut {
         if (t.equals("stan")) {
             boolean nowy = tvId == null, naWierzch = nowy && uruchamiaj && uruchomiono == 0;
             tvId = od; uruchamiaj = false; uruchomiono = 0; bib = d.optString("bib"); wersja = d.optString("tv", "1"); noc = d.optBoolean("noc");
+            org.json.JSONArray mm = d.optJSONArray("mac"); for (int i = 0; mm != null && i < mm.length(); i++) MACI.add(mm.optString(i));
             s.glosnosc(d.optDouble("level", 1), d.optBoolean("muted"), d.optBoolean("fixed"));
             s.media(d.optJSONObject("media"));
             if (!dolaczony) { dolaczony = kiedys = true; s.dolaczono(); s.log("Muzyka na telewizorze " + wersja); }
             if (naWierzch) przywolaj();                    // Muzyka działała w tle pod innym programem
             List<Object[]> l; synchronized (zalegle) { l = new ArrayList<Object[]>(zalegle); zalegle.clear(); }
-            for (Object[] x : l) if (teraz() - (Long) x[2] < 12000) media((JSONObject) x[0], (Integer) x[1]); else if ((Integer) x[1] >= 0) s.odpowiedz((Integer) x[1], false, "brak połączenia");
+            for (Object[] x : l) if (teraz() - (Long) x[2] < 75000) media((JSONObject) x[0], (Integer) x[1]); else if ((Integer) x[1] >= 0) s.odpowiedz((Integer) x[1], false, "brak połączenia");
         }
         else if (!od.equals(tvId)) return;
         else if (t.equals("glos")) s.glosnosc(d.optDouble("level", 1), d.optBoolean("muted"), d.optBoolean("fixed"));
@@ -218,7 +222,9 @@ final class RzutSamsung extends Rzut {
     @Override void media(JSONObject m, int id) {
         if (tvId == null) {
             if (stop) { if (id >= 0) s.odpowiedz(id, false, "brak połączenia"); return; }
-            synchronized (zalegle) { zalegle.add(new Object[]{ m, id, teraz() }); }
+            String typ = m.optString("type");
+            synchronized (zalegle) { if (typ.equals("LOAD")) zalegle.clear(); zalegle.add(new Object[]{ m, id, teraz() }); }
+            if (kiedys && (typ.equals("PLAY") || typ.equals("QUEUE_UPDATE") || typ.equals("LOAD") && m.optBoolean("autoplay", true)) && !uruchamiaj) { s.log("kliknięto granie, a telewizor śpi: budzę"); uruchamiaj = true; uruchomiono = 0; }
             obudz(); return;
         }
         try { nadaj(json("media").put("id", id).put("m", m)); } catch (JSONException e) { /* nic */ }

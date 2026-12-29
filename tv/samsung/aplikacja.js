@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '2.3';
+  const WER = '2.4';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -280,7 +280,10 @@
     if (full) { const a = Math.max(0, Math.min(PL.i - 10, PL.q.length - 60)); o.items = PL.q.slice(a, a + 60).map(one); }
     return o;
   };
-  const hello = () => ({ t: 'stan', on: true, laczy: false, tv: WER, bib: lib ? lib.v : '', noc, fale: !F.nie, zapis: [ile(), lib ? lib.t.length : 0], level: VOL.level, muted: VOL.muted, fixed: VOL.fixed, media: media(true) || undefined });
+  // Adresy kart sieciowych do budzenia: telewizor po kablu śpi z inną kartą niż ta, którą podaje w /api/v2 (wifiMac).
+  const MACI = [], SIEC = {};
+  for (const k of ['ETHERNET_NETWORK', 'WIFI_NETWORK', 'NETWORK']) tv(() => T.systeminfo.getPropertyValue(k, (v) => { SIEC[k] = { mac: v.macAddress, ip: v.ipAddress, typ: v.networkType, st: v.cable || v.status }; const m = String(v.macAddress || '').toLowerCase(); if (/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(m) && MACI.indexOf(m) < 0) { MACI.push(m); state(); } }, (e) => { SIEC[k] = String(e && e.message); }));
+  const hello = () => ({ mac: MACI, t: 'stan', on: true, laczy: false, tv: WER, bib: lib ? lib.v : '', noc, fale: !F.nie, zapis: [ile(), lib ? lib.t.length : 0], level: VOL.level, muted: VOL.muted, fixed: VOL.fixed, media: media(true) || undefined });
   const state = () => send({ t: 'glos', level: VOL.level, muted: VOL.muted, fixed: VOL.fixed });
   function connect() {
     let s; try { s = ws = new WebSocket(KANAL); } catch (e) { return void setTimeout(connect, 5000); }
@@ -298,7 +301,7 @@
     if (d.t === 'noc') return night(!!d.on);
     if (d.t === 'fale') { F.nie = !d.on; mem.put('bezFal', F.nie); F.id = null; return send(hello()); }
     if (d.t === 'diag') {
-      const w = (e) => send({ t: 'diag', wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, konce: Z.konce || 0, robi: Z.robi, urls: Z.urls.size, fale: { jest: !!F.dane, lib: !!window.Fale, ms: F.ms && +F.ms.toFixed(1), kl: F.kl, blad: F.blad, z: lib ? lib.t.filter((x) => x.f).length : 0 }, miejsce: e && [e.usage, e.quota] }, from);
+      const w = (e) => send({ t: 'diag', siec: SIEC, wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, konce: Z.konce || 0, robi: Z.robi, urls: Z.urls.size, fale: { jest: !!F.dane, lib: !!window.Fale, ms: F.ms && +F.ms.toFixed(1), kl: F.kl, blad: F.blad, z: lib ? lib.t.filter((x) => x.f).length : 0 }, miejsce: e && [e.usage, e.quota] }, from);
       return navigator.storage && navigator.storage.estimate ? void navigator.storage.estimate().then(w, () => w()) : w();
     }
     if (d.t === 'odswiez') { mem.put('wroc', { t: pos(), gra: PL.state === 'PLAYING' || PL.state === 'BUFFERING', noc, at: Date.now() }); return location.reload(); }   // nowa wersja ekranu bez zamykania Muzyki
