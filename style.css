@@ -597,3 +597,20 @@ canvas.fala { display: none; pointer-events: none; }
 .top-win { white-space: nowrap; }
 @media (max-width: 760px) { .top-win { display: none; } }
 .sheet .win-steps { padding: 2px 20px 18px 38px; }
+
+/* pasek wczytywania (1.8.8) */
+.wgr { display: grid; gap: 10px; }
+.wgr[hidden] { display: none; }
+.wgr.w-home { background: rgba(0, 0, 0, .38); border-radius: 8px; padding: 16px 18px; margin: 0 0 24px; }
+.wgr.w-side { padding: 14px 16px; flex: none; }
+.wgr-g { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.wgr-g b { font-weight: 700; }
+.wgr-g span { color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wgr-p { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+.wgr-p i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .3s linear; }
+.wgr p { color: var(--sub); font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.wgr .wgr-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: -8px; }
+.wgr .wgr-n:empty { display: none; }
+.wgr.warn b { color: #ffcf6b; }
+.w-side .wgr-g { font-size: 13px; }
+body.r-home .w-side { display: none; }

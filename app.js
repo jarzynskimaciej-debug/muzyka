@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.8.7';
-import { createTV, castable } from './tv.js?v=1.8.7';
-import { createLyrics } from './teksty.js?v=1.8.7';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.7';
+import * as K from './crypto.js?v=1.8.8';
+import { createTV, castable } from './tv.js?v=1.8.8';
+import { createLyrics } from './teksty.js?v=1.8.8';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.8';
 
-const VERSION = '1.8.7';
+const VERSION = '1.8.8';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -204,7 +204,7 @@ const S = {
   route: { name: 'home' },
   order: [], queue: [], qi: -1, ctx: null,
   shuffle: false, repeat: 'off',
-  dl: { total: 0, done: 0, failed: 0, busy: false },
+  dl: { total: 0, done: 0, failed: 0, busy: false }, dlb: new Map(),
   settings: { accent: 'zloty', autoDl: true, autoUpload: true, volume: 0.8, tvWords: true },
   films: {},
   born: {},
@@ -500,10 +500,16 @@ function loadState() {
 
 // ---------------------------------------------------------------- serwer (GitHub Pages + API)
 const dataUrl = (path) => new URL('data/' + path, BASE).href;
-async function getPages(path, { fresh = false, bin = false } = {}) {
+async function getPages(path, { fresh = false, bin = false, prog = null } = {}) {
   const r = await fetch(dataUrl(path) + (fresh ? '?t=' + Date.now() : ''), { cache: fresh ? 'no-store' : 'default' });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('Serwer odpowiedział ' + r.status);
+  if (bin && prog && r.body) {   // duży plik: licz bajty, żeby pasek szedł płynnie
+    const rd = r.body.getReader(), cz = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; cz.push(value); n += value.length; prog(n); }
+    const u = new Uint8Array(n); let o = 0; for (const c of cz) { u.set(c, o); o += c.length; }
+    return u;
+  }
   return bin ? new Uint8Array(await r.arrayBuffer()) : r.json();
 }
 const rp = (p) => `/repos/${REPO.owner}/${REPO.name}${p}`;
@@ -540,9 +546,9 @@ async function readIndex() {
   return normIndex(await getPages('index.json', { fresh: true }));
 }
 function normIndex(i) { i = i || {}; return { v: 1, tracks: i.tracks || [], playlists: i.playlists || [], queue: i.queue || [] }; }
-async function readData(path, { fresh = false } = {}) {
+async function readData(path, { fresh = false, prog = null } = {}) {
   let err = null;
-  try { const u = await getPages(path, { fresh, bin: true }); if (u) return u; } catch (e) { err = e; }
+  try { const u = await getPages(path, { fresh, bin: true, prog }); if (u) return u; } catch (e) { err = e; }
   if (S.token) { const u = await ghFile('data/' + path); if (u) return u; }
   if (err) throw err;
   return null;
@@ -638,8 +644,10 @@ async function boot() {
   await enterApp();
 }
 
+async function znaneTv() { const l = PROG && await DB.get('kv', 'tvznane'); if (l && l.tv) progTv({ t: 'znane', l: l.tv }); }
 async function enterApp() {
   await loadLocal();
+  znaneTv();
   showApp();
   RZ.setVisible(document.visibilityState === 'visible' && S.settings.razem !== false);
   refresh();
@@ -922,6 +930,13 @@ let libT = 0;
 const tvLibSoon = () => { clearTimeout(libT); libT = setTimeout(() => CAST.sendLibrary(), 2500); };
 // Pierwszy raz: telewizor musi raz zgodzić się przyjąć aplikację spoza sklepu Samsunga. Potem wszystko dzieje się samo.
 function tvInstall(o) {
+  if (o.krok === 'budzenie') return sheet('Telewizor się nie obudził', h('div', { class: 'prompt' },
+    h('p', {}, 'Wysłałem sygnał włączenia przez prawie minutę, a telewizor nie odpowiedział. Zwykle ma wyłączoną zgodę na włączanie przez sieć. Ustawia się ją raz:'),
+    h('ol', { class: 'win-steps' },
+      h('li', {}, 'Włącz telewizor pilotem i wejdź w Ustawienia → Ogólne → Sieć → Ustawienia zaawansowane.'),
+      h('li', {}, 'Włącz „Włączanie urządzeniem mobilnym” (nazwa może się trochę różnić, po angielsku „Power On with Mobile”).'),
+      h('li', {}, 'Wyłącz telewizor pilotem, nie z gniazdka, i kliknij w Muzyce ikonkę telewizora.')),
+    h('p', { class: 'tv-info' }, 'Telewizor: ' + (o.nazwa || '') + ' (' + (o.txt || '') + '), ten komputer: ' + (o.ip || 'brak adresu') + '. Oba muszą być w tej samej sieci.')));
   if (o.krok === 'gotowe') return closeSheet();
   if (o.krok === 'blad') return sheet('Telewizor nie przyjął aplikacji', h('div', { class: 'prompt' }, h('p', {}, o.jest && o.jest !== o.ip ? 'W telewizorze jest wpisany adres ' + o.jest + ', a ten laptop ma ' + o.ip + '. Popraw go i kliknij ikonkę telewizora jeszcze raz.' : 'Kliknij ikonkę telewizora jeszcze raz. Jeśli to się powtórzy, pokaż mi to zdanie:'), h('p', { class: 'tv-info' }, o.txt)));
   sheet('Muzyka na Twój telewizor', h('div', { class: 'prompt' },
@@ -975,6 +990,8 @@ async function doRefresh() {
       try { const t = await K.openJSON(se, S.priv, S.pub); S.token = t.token; await DB.put('kv', t.token, 'token'); }
       catch (e) { console.warn('sync token', e); }
     } else if (S.token) { S.token = null; await DB.del('kv', 'token'); }
+    const zt = await getPages('tv.enc', { fresh: true, bin: true }).catch(() => null);   // telewizory w domu: dzięki temu nowy komputer umie je obudzić
+    if (zt) { try { await DB.put('kv', await K.openJSON(zt, S.priv, S.pub), 'tvznane'); await znaneTv(); } catch (e) { console.warn('telewizory', e); } }
     const idx = await readIndex();
     await syncTracks(idx);
     await syncPlaylists(idx);
@@ -1141,13 +1158,13 @@ function fetchAudio(id) {
   const p = (async () => {
     const m = S.tracks.get(id);
     if (!m) throw new Error('Nie ma takiego utworu');
-    const enc = await readData(`t/${id}.a`);
+    const enc = await readData(`t/${id}.a`, { prog: (n) => { S.dlb.set(id, n); renderWgr(); } });
     if (!enc) throw new Error('Utwór jeszcze się publikuje — spróbuj za minutę.');
     const blob = new Blob([await K.open(enc, S.priv, S.pub)], { type: m.mime || 'audio/mp4' });
     await putBlob('audio', id, blob);
     S.cached.add(id);
     return blob;
-  })().finally(() => inflight.delete(id));
+  })().finally(() => { inflight.delete(id); S.dlb.delete(id); });
   inflight.set(id, p);
   return p;
 }
@@ -1157,12 +1174,13 @@ async function queueDownloads() {
   if (!todo.length) { S.dl = { total: 0, done: 0, failed: 0, busy: false }; renderStatus(); return; }
   const upNext = new Set(S.queue.slice(S.qi, S.qi + 3));
   todo.sort((a, b) => (upNext.has(b.id) - upNext.has(a.id)) || String(b.added).localeCompare(String(a.added)));
-  S.dl = { total: todo.length, done: 0, failed: 0, busy: true };
+  S.dl = { total: todo.length, done: 0, failed: 0, busy: true, duzo: todo.length > 2 };
   renderStatus();
   const work = todo.slice();
   const worker = async () => {
     while (work.length && navigator.onLine && S.priv) {
       const m = work.shift();
+      S.dl.teraz = m.title;
       try { await fetchAudio(m.id); S.dl.done++; } catch (e) { S.dl.failed++; console.warn('dl', m.id, e); }
       renderStatus();
       markCached(m.id);
@@ -1170,7 +1188,8 @@ async function queueDownloads() {
   };
   await Promise.all([worker(), worker()]);
   S.dl.busy = false;
-  renderStatus();
+  if (S.dl.duzo && !S.dl.failed && !work.length) { S.dl.koniec = Date.now(); setTimeout(() => renderWgr(true), 8200); }
+  renderStatus(); renderWgr(true);
   if (S.dl.failed && navigator.onLine) setTimeout(queueDownloads, 60000);
 }
 function markCached(id) {
@@ -1419,7 +1438,8 @@ function showApp() {
           h('header', { class: 'lib-head' },
             h('a', { href: '#/biblioteka', class: 'lib-title' }, ic('lib'), h('span', {}, 'Twoja biblioteka')),
             h('button', { class: 'iconbtn', 'aria-label': 'Utwórz playlistę lub dodaj pliki', title: 'Utwórz', onclick: openCreateMenu }, ic('add', 20))),
-          h('div', { class: 'lib-list', id: 'libList' }))),
+          h('div', { class: 'lib-list', id: 'libList' })),
+        wgrBox('panel w-side')),
       h('main', { class: 'panel main', id: 'main' }),
       h('footer', { class: 'bar', id: 'bar' }),
       h('nav', { class: 'tabs', id: 'tabs' },
@@ -1564,6 +1584,7 @@ function renderMain(soft) {
   } else if (r.name === 'settings') view = viewSettings();
   else view = viewHome();
   main.replaceChildren(topbar(), view);
+  document.body.classList.toggle('r-home', r.name === 'home'); renderWgr(true);
   renderRazem();
   if (soft) main.scrollTop = keepScroll;
   paintColors();
@@ -1583,7 +1604,37 @@ function topbar() {
       h('a', { class: 'iconbtn round dark' + (S.route.name === 'settings' ? ' on' : ''), href: ROUTES.settings, 'aria-label': 'Ustawienia', title: 'Ustawienia' }, ic('gear', 20))));
 }
 
+// Pasek wczytywania („to zrób pasek wgrywania, bym wiedział, co się dzieje”, 29.12.2026): najpierw lista utworów, potem same piosenki. Na stronie głównej i na laptopie z boku.
+let wgrT = 0, wgrTempo = [];
+function wgrStan() {
+  if (S.lib) return { t: 'Wczytuję listę utworów', ile: `${S.lib.done} z ${S.lib.total}`, p: S.lib.done / S.lib.total, d: 'Zaraz zacznę pobierać same piosenki.' };
+  const lib = [...S.tracks.values()].filter((m) => m.source === 'lib'), mam = lib.filter((m) => S.cached.has(m.id));
+  if (S.dl.koniec && Date.now() - S.dl.koniec < 8000) return { t: 'Gotowe', ile: `${mam.length} z ${lib.length}`, p: 1, d: 'Cała muzyka jest na tym urządzeniu i gra też bez internetu.', ok: true };
+  if (!S.dl.duzo || (!S.dl.busy && !(S.dl.total && !navigator.onLine && mam.length < lib.length))) return null;
+  const sz = (m) => m.size || 4.2e6, all = lib.reduce((a, m) => a + sz(m), 0), jest = Math.min(all, mam.reduce((a, m) => a + sz(m), 0) + [...S.dlb].reduce((a, [id, n]) => a + (S.cached.has(id) ? 0 : n), 0));
+  const w = wgrTempo, t = Date.now(); if (!w.length || t - w[w.length - 1][0] > 900) { if (w.length && jest < w[w.length - 1][1]) w.length = 0; w.push([t, jest]); while (w.length > 25) w.shift(); }
+  const v = w.length > 3 ? (jest - w[0][1]) / (t - w[0][0]) * 1000 : 0, s = v > 0 ? (all - jest) / v : 0;
+  const czas = !v || !s ? '' : s < 60 ? ', zostało mniej niż minuta' : ', zostało ok. ' + Math.ceil(s / 60) + ' min';
+  return navigator.onLine
+    ? { t: 'Pobieram piosenki', ile: `${mam.length} z ${lib.length}`, p: jest / all, d: `${fmtMB(jest)} z ${fmtMB(all)}${czas}`, teraz: S.dl.teraz }
+    : { t: 'Pobieranie czeka na internet', ile: `${mam.length} z ${lib.length}`, p: jest / all, d: 'Ruszy samo, gdy wróci połączenie. Pobrane piosenki grają.', warn: true };
+}
+function wgrBox(cls) { return h('div', { class: 'wgr js-wgr ' + cls, role: 'status', hidden: true }, h('div', { class: 'wgr-g' }, h('b', {}), h('span', {})), h('div', { class: 'wgr-p' }, h('i', {})), h('p', {}), h('p', { class: 'wgr-n' })); }
+function renderWgr(now) {
+  if (!now && Date.now() - wgrT < 250) return;
+  wgrT = Date.now();
+  const o = wgrStan();
+  for (const e of $$('.js-wgr')) {
+    e.hidden = !o; if (!o) continue;
+    const [g, p, d, n] = e.children, set = (x, t) => { if (x.textContent !== t) x.textContent = t; };
+    set(g.children[0], o.t); set(g.children[1], o.ile); set(d, o.d); set(n, o.teraz ? '„' + o.teraz + '”' : '');
+    p.firstChild.style.width = (Math.max(.01, Math.min(1, o.p)) * 100).toFixed(1) + '%';
+    e.classList.toggle('ok', !!o.ok); e.classList.toggle('warn', !!o.warn);
+  }
+}
+
 function renderStatus() {
+  renderWgr(true);
   const el = $('#status');
   if (!el) return;
   let content = null, cls = 'status';
@@ -1612,6 +1663,7 @@ function viewHome() {
   const empty = !S.tracks.size;
   return h('div', { class: 'view home', 'data-tint': curId || recent[0] || '', style: { '--tint': curId || recent[0] ? colorOf(curId || recent[0]) : '#2a2a2a' } },
     h('h1', { class: 'greet' }, greeting()),
+    wgrBox('w-home'),
     h('div', { class: 'near', id: 'near' }),
     h('div', { class: 'quick' }, tiles),
     empty ? emptyLib() : null,

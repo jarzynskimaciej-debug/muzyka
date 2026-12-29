@@ -18,7 +18,7 @@ static class Instalacja {
   static string Pulpit { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Muzyka.lnk"); } }
   static string Menu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Muzyka.lnk"); } }
 
-  static Version Wersja(string f) { try { return new Version(FileVersionInfo.GetVersionInfo(f).FileVersion); } catch { return new Version(0, 0); } }
+  public static Version Wersja(string f) { try { return new Version(FileVersionInfo.GetVersionInfo(f).FileVersion); } catch { return new Version(0, 0); } }
 
   /// <summary>true = program ma działać dalej w tym miejscu, false = zakończyć (uruchomiony jest już ten zainstalowany albo ktoś zamknął okienko).</summary>
   public static bool Przed(string exe, string[] a) {
@@ -44,20 +44,24 @@ static class Instalacja {
   static void Zainstaluj(string exe) {
     Directory.CreateDirectory(Dom);
     byte[] b = File.ReadAllBytes(exe);
-    if (File.Exists(Cel)) {   // działającego pliku nie da się nadpisać, ale można go przemianować; stary program sam uruchomi się wtedy od nowa
-      string st = Path.Combine(Dom, "Muzyka-stara.exe"); try { File.Delete(st); } catch { st = Path.Combine(Dom, "Muzyka-stara-" + DateTime.Now.Ticks + ".exe"); }
-      File.Move(Cel, st);
-    }
-    File.WriteAllBytes(Cel, b);
+    string w = Wersja(exe).ToString(); Podmien(b, w);
     string blad = Skrot(Pulpit) + Skrot(Menu);
     try {
       using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Wpis)) {
-        k.SetValue("DisplayName", "Muzyka"); k.SetValue("Publisher", "FB Control"); k.SetValue("DisplayVersion", Wersja(Cel).ToString()); k.SetValue("DisplayIcon", Cel); k.SetValue("InstallLocation", Dom);
+        k.SetValue("DisplayName", "Muzyka"); k.SetValue("Publisher", "FB Control"); k.SetValue("DisplayVersion", w); k.SetValue("DisplayIcon", Cel); k.SetValue("InstallLocation", Dom);
         k.SetValue("UninstallString", "\"" + Cel + "\" odinstaluj"); k.SetValue("EstimatedSize", b.Length / 1024, RegistryValueKind.DWord); k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
       }
     } catch (Exception e) { blad += " rejestr: " + e.Message; }
-    Program.Dziennik("zainstalowano " + Wersja(Cel) + " z " + exe + (blad == "" ? "" : " (uwagi:" + blad + ")"));
+    Program.Dziennik("zainstalowano " + w + " z " + exe + (blad == "" ? "" : " (uwagi:" + blad + ")"));
     Uruchom();
+  }
+
+  /// <summary>Wstawia nowy plik programu. Działającego nie da się nadpisać, ale można go przemianować; stary program sam uruchomi się wtedy od nowa.</summary>
+  public static void Podmien(byte[] b, string wersja) {
+    string nowy = Path.Combine(Dom, "nowa.tmp"); File.WriteAllBytes(nowy, b);
+    if (File.Exists(Cel)) File.Move(Cel, Path.Combine(Dom, "Muzyka-" + DateTime.Now.Ticks + ".exe"));
+    File.Move(nowy, Cel);
+    try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Wpis, true)) if (k != null) k.SetValue("DisplayVersion", wersja); } catch { }
   }
 
   static void Uruchom() { Process.Start(new ProcessStartInfo(Cel) { UseShellExecute = false, WorkingDirectory = Dom }); }

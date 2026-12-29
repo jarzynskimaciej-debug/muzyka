@@ -187,7 +187,7 @@ static class Samsung {
           byte[] x = a.Address.GetAddressBytes(), ma = null; try { ma = a.IPv4Mask.GetAddressBytes(); } catch { }
           for (int i = 0; i < 4 && ma != null; i++) x[i] |= (byte)~ma[i];
           foreach (string cel in new[] { "255.255.255.255", new IPAddress(x).ToString(), ip })
-            try { using (var g = new UdpClient(new IPEndPoint(a.Address, 0))) { g.EnableBroadcast = true; g.Send(p, p.Length, new IPEndPoint(IPAddress.Parse(cel), PortPobudki)); } } catch { }
+            try { using (var g = new UdpClient(new IPEndPoint(a.Address, 0))) { g.EnableBroadcast = true; foreach (int po in new[] { PortPobudki, 7 }) g.Send(p, p.Length, new IPEndPoint(IPAddress.Parse(cel), po)); } } catch { }
         }
       }
     }
@@ -508,6 +508,7 @@ sealed class Sterownik : Rzut.ISluchacz, IPolaczenie {
 sealed class Telewizor {
   readonly Action<D> doStrony; readonly Action<string> log; readonly string plik; readonly object klucz = new object();
   readonly Dictionary<string, Tv> znalezione = new Dictionary<string, Tv>();
+  Tv[] znane = new Tv[0];   // telewizory z biblioteki (data/tv.enc): dzięki nim nowy komputer obudzi telewizor, którego jeszcze nigdy nie widział
   Tv moj; string sesja; DateTime czas; IPolaczenie st; Wyj wyj; volatile bool czeka, klika; D instrukcja; bool laczy; int szuka, nrLaczenia; long chce;
   const long MaxSzukania = 12 * 3600000L;
 
@@ -535,6 +536,10 @@ sealed class Telewizor {
     if (t == "czesc" || t == "stan") doStrony(s != null ? s.Stan() : Pusty);
     else if (t == "wybierz") Wybierz(Js.Te(o, "co"), Js.Te(o, "id"));
     else if (t == "przywolaj") { if (s != null) s.Przywolaj(); }
+    else if (t == "znane") {
+      Tv[] l = Js.Tab(o, "l").OfType<D>().Select(Tv.Z).Where(x => x != null && x.Mac.Count > 0).ToArray();
+      lock (klucz) { znane = l; Tv z = moj == null ? null : l.FirstOrDefault(x => x.Id == moj.Id); if (z != null) moj.Mac = moj.Mac.Union(z.Mac).ToList(); }
+    }
     else if (t == "zapomnij") { lock (klucz) { moj = null; sesja = null; } try { File.Delete(plik); } catch { } }
     else if (s != null) {
       s.OdStrony(o);
@@ -612,13 +617,15 @@ sealed class Telewizor {
         if (t == null) {
           Info("Szukam telewizora…");
           long start = Czas.Ms;
-          while (Czas.Ms - start < 9000) {   // Samsung ma pierwszeństwo; gdy jest tylko inny, bierzemy go po krótkiej chwili
+          Tv[] zn; lock (klucz) zn = znane;
+          while (Czas.Ms - start < (zn.Length > 0 ? 700 : 9000)) {   // Samsung ma pierwszeństwo; gdy jest tylko inny, bierzemy go po krótkiej chwili
             Tv[] l; lock (klucz) l = znalezione.Values.ToArray();
             if (l.Any(x => x.Samsung) || (l.Length > 0 && Czas.Ms - start > 4000)) break;
             if (szuka == 0) ThreadPool.QueueUserWorkItem(y => Rozejrzyj(5000, () => false));
             Thread.Sleep(250);
           }
           Tv[] w; lock (klucz) w = znalezione.Values.OrderByDescending(x => x.Samsung).ToArray();
+          if (w.Length == 0 && zn.Length > 0) { log("w sieci go nie widać, budzę znany: " + zn[0]); w = zn; }
           if (w.Length == 0) { Nie("Nie widzę telewizora. Włącz go pilotem ten jeden raz i kliknij znowu. Laptop musi być w tym samym Wi-Fi."); return; }
           if (w.Count(x => x.Samsung) != 1 && w.Length > 1) { doStrony(new D { { "t", "lista" }, { "l", w.Select(x => (object)new D { { "id", x.Id }, { "nazwa", x.Nazwa }, { "model", x.Model } }).ToArray() } }); Nie(null); return; }
           t = w[0];
@@ -628,10 +635,10 @@ sealed class Telewizor {
           if (!t.Cast) zgubiony.Przywolaj();
           bool jest = Wlacz(t);
           if (jest && st != zgubiony) { Polacz(t, null); return; }   // w międzyczasie uznał, że to koniec: zaczynamy od nowa
-          if (jest) { if (zgubiony.Laczy) chce = Czas.Ms + 40000; zgubiony.Przywolaj(); } else Info("Telewizor się nie włączył. Włącz go pilotem i kliknij znowu.", true);
+          if (jest) { if (zgubiony.Laczy) chce = Czas.Ms + 40000; zgubiony.Przywolaj(); } else { Info("Telewizor się nie włączył. Włącz go pilotem i kliknij znowu.", true); Rada(t); }
           lock (klucz) laczy = false; return;
         }
-        if (!Wlacz(t)) { Nie("Telewizor się nie włączył. Włącz go pilotem i kliknij znowu."); return; }
+        if (!Wlacz(t)) { Nie("Telewizor się nie włączył. Włącz go pilotem i kliknij znowu."); Rada(t); return; }
         if (!t.Cast && Aplikacja.Jest(t.Ip) == false) { Zapisz(); Nie(null); ThreadPool.QueueUserWorkItem(x => Zainstaluj(t)); return; }
         Info("Łączę z: " + t.Nazwa);
         Polacz(t, null);
@@ -641,6 +648,9 @@ sealed class Telewizor {
   }
   void Nie(string powod) { lock (klucz) laczy = false; if (powod != null) Info(powod, true); doStrony(new D { { "t", "anulowano" } }); }
 
+  /// <summary>Telewizor nie zareagował na budzenie: strona pokazuje, co w nim włączyć.</summary>
+  void Rada(Tv t) { if (t.Samsung) doStrony(new D { { "t", "instrukcja" }, { "krok", "budzenie" }, { "nazwa", t.Nazwa }, { "ip", MojAdres(t.Ip) }, { "txt", t.Ip + ", " + string.Join(", ", t.Mac) } }); }
+
   /// <summary>Budzi telewizor, jeśli śpi. true: można się łączyć.</summary>
   bool Wlacz(Tv t) {
     long start = Czas.Ms; bool powiedziane = false; int nr = 0;
@@ -649,7 +659,7 @@ sealed class Telewizor {
       if (nr == 0 || stan != "") log("telewizor " + t.Ip + ": stan „" + stan + "”, " + (t.Cast ? "Google Cast " : "") + (cast ? "odpowiada" : "milczy"));
       if (o != null) Uzupelnij(t, o);
       if (cast && stan != "standby") { if (powiedziane) { Zapisz(); Thread.Sleep(1500); } return true; }
-      if (cast && Czas.Ms - start > 12000) return true;   // czuwa, ale słucha: obudzi go samo uruchomienie odtwarzacza
+      if (cast && Czas.Ms - start > (t.Cast ? 12000 : 6000)) return true;   // czuwa, ale słucha: obudzi go samo uruchomienie odtwarzacza
       if (!powiedziane) { powiedziane = true; Info("Włączam telewizor…"); }
       Samsung.Obudz(t.Mac, t.Ip);
       if (++nr % 5 == 0) { Tv z = PoszukajMojego(t.Id, 2000); if (z != null && z.Ip != t.Ip) { t.Ip = z.Ip; t.Port = z.Port; } }   // mógł dostać nowy adres

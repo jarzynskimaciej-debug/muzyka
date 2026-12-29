@@ -20,7 +20,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Muzyka")]
 [assembly: AssemblyProduct("Muzyka")]
 [assembly: AssemblyCompany("FB Control")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 
 static class Program {
@@ -112,7 +112,7 @@ class Okno : Form {
     web.DefaultBackgroundColor = BackColor;
     Controls.Add(web);
     if (Program.Zwiniete) WindowState = FormWindowState.Minimized;
-    Load += (s, e) => { Uruchom(); Wymiana(); };
+    Load += (s, e) => { Uruchom(); Wymiana(); Aktualizacja.Start(); };
     FormClosing += (s, e) => Zapamietaj();
     Activated += (s, e) => { if (web.CoreWebView2 != null) web.Focus(); };
   }
