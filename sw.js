@@ -1,8 +1,8 @@
 // Odtwarzacz działa bez internetu: ten plik trzyma kopię aplikacji.
 // Muzyki tu nie ma — utwory aplikacja zapisuje sama (zaszyfrowane pliki → pamięć urządzenia).
-const V = 'muzyka-1.8.5';
+const V = 'muzyka-1.8.6';
 const SHELL = [
-  './', 'index.html', 'app.js?v=1.8.5', 'fale.js?v=1.8.5', 'crypto.js?v=1.8.5', 'tv.js?v=1.8.5', 'most.js?v=1.8.5', 'teksty.js?v=1.8.5', 'razem.js?v=1.8.5', 'ekran.js?v=1.8.5', 'ekran-kod.js?v=1.8.5', 'ekran.css?v=1.8.5', 'style.css?v=1.8.5', 'manifest.webmanifest',
+  './', 'index.html', 'app.js?v=1.8.6', 'fale.js?v=1.8.6', 'crypto.js?v=1.8.6', 'tv.js?v=1.8.6', 'most.js?v=1.8.6', 'teksty.js?v=1.8.6', 'razem.js?v=1.8.6', 'ekran.js?v=1.8.6', 'ekran-kod.js?v=1.8.6', 'ekran.css?v=1.8.6', 'style.css?v=1.8.6', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/fbc.svg', 'icons/muzyka.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   'fonts/figtree-latin-400-normal.woff2', 'fonts/figtree-latin-ext-400-normal.woff2',
   'fonts/figtree-latin-500-normal.woff2', 'fonts/figtree-latin-ext-500-normal.woff2',

@@ -20,7 +20,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Muzyka")]
 [assembly: AssemblyProduct("Muzyka")]
 [assembly: AssemblyCompany("FB Control")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 
 static class Program {
@@ -34,16 +34,17 @@ static class Program {
   [STAThread]
   static void Main(string[] a) {
     bool pierwszy; Zwiniete = a.Length > 0 && a[0] == "zwin";
+    Win.SetCurrentProcessExplicitAppUserModelID("FBControl.Muzyka");
+    Application.EnableVisualStyles();
+    Application.SetCompatibleTextRenderingDefault(false);
+    if (!Instalacja.Przed(Exe, a)) return;
     using (var m = new Mutex(true, "FBControl.Muzyka", out pierwszy)) {
       if (!pierwszy) {   // drugi raz kliknięty skrót: pokaż okno, które już jest
         Win.AllowSetForegroundWindow(-1);
         Win.PostMessage((IntPtr)0xffff, Pokaz, IntPtr.Zero, IntPtr.Zero);
         return;
       }
-      Win.SetCurrentProcessExplicitAppUserModelID("FBControl.Muzyka");
       Directory.CreateDirectory(Katalog);
-      Application.EnableVisualStyles();
-      Application.SetCompatibleTextRenderingDefault(false);
       Application.ThreadException += (s, e) => Dziennik("błąd: " + e.Exception);
       try { Silnik(); Start(); }
       catch (Exception e) { Dziennik("start: " + e); MessageBox.Show("Muzyka nie ruszyła:\n" + e.Message, "Muzyka", MessageBoxButtons.OK, MessageBoxIcon.Error); }
@@ -79,7 +80,7 @@ static class Program {
   // Dziennik leży obok zainstalowanego programu; gdy tam nie wolno pisać — w jego danych.
   static readonly string KatalogDziennika = Obok();
   static string Obok() {
-    try { string k = Path.GetDirectoryName(Application.ExecutablePath); if (Path.GetFileName(k) != "Muzyka") return Katalog; File.AppendAllText(Path.Combine(k, "dziennik.txt"), ""); return k; } catch { return Katalog; }
+    try { string k = Path.GetDirectoryName(Application.ExecutablePath); if (Path.GetFileName(k) != "Muzyka") { Directory.CreateDirectory(Katalog); return Katalog; } File.AppendAllText(Path.Combine(k, "dziennik.txt"), ""); return k; } catch { return Katalog; }
   }
   public static void Dziennik(string t) {
     lock (typeof(Program)) try {

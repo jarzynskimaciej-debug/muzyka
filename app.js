@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.8.5';
-import { createTV, castable } from './tv.js?v=1.8.5';
-import { createLyrics } from './teksty.js?v=1.8.5';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.5';
+import * as K from './crypto.js?v=1.8.6';
+import { createTV, castable } from './tv.js?v=1.8.6';
+import { createLyrics } from './teksty.js?v=1.8.6';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.6';
 
-const VERSION = '1.8.5';
+const VERSION = '1.8.6';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -16,6 +16,7 @@ const IS_ANDROID = /Android/.test(navigator.userAgent);
 const IN_APK = (() => { try { if (/^android-app:\/\/pl\.fbcontrol\.muzyka/.test(document.referrer)) sessionStorage.setItem('mzk.apk', '1'); return sessionStorage.getItem('mzk.apk') === '1'; } catch { return false; } })();
 // Program Muzyka na Windows (windows/Muzyka.cs): jego przyciski na podglądzie z paska zadań przysyłają prev, toggle, next.
 const PROG = (window.chrome && window.chrome.webview) || null;
+const WIN = !PROG && /Windows NT/.test(navigator.userAgent);   // przeglądarka na Windows: można zainstalować program
 const progTv = (o) => PROG.postMessage('tv ' + JSON.stringify(o));
 if (PROG) window.__port = { postMessage: (m) => PROG.postMessage('tv ' + m), onmessage: null };   // telewizor: ten sam port co w aplikacji na Androidzie (most.js)
 const openPicker = (what) => {
@@ -693,6 +694,13 @@ async function showGate(msg) {
   showSetup();
 }
 
+// „Daj opcję, bym pobrał muzykę na nowego lapka” (29.12.2026): program sam się instaluje po otwarciu pobranego pliku
+const winSteps = () => h('ol', { class: 'win-steps' },
+  h('li', {}, 'Otwórz pobrany plik ', h('b', {}, 'Muzyka.exe'), ' (w przeglądarce: ikonka pobranych u góry).'),
+  h('li', {}, 'Gdy Windows ostrzeże o nieznanym programie, wybierz ', h('b', {}, 'Więcej informacji'), ' → ', h('b', {}, 'Uruchom mimo to'), '.'),
+  h('li', {}, 'Kliknij ', h('b', {}, 'Zainstaluj'), ' i wpisz swoje hasło. Piosenki pobiorą się same.'));
+function winButton(cls, onDone) { return h('a', { class: cls, href: 'Muzyka.exe', download: 'Muzyka.exe', onclick: () => setTimeout(onDone, 300) }, ic('dl', 18), 'Zainstaluj na tym komputerze'); }
+
 function pwField(id, label, auto) {
   return h('label', { class: 'field' }, h('span', {}, label),
     h('input', { id, type: 'password', autocomplete: auto, required: true, minlength: 6, enterkeyhint: 'go' }));
@@ -726,7 +734,8 @@ function showLogin(msg) {
     pwField('pw', 'Hasło', 'current-password'),
     h('label', { class: 'check' }, remember, h('span', {}, 'Zapamiętaj na tym urządzeniu')),
     err, btn,
-    h('p', { class: 'gate-note' }, 'Po zalogowaniu utwory pobierają się na to urządzenie i grają też bez internetu.'));
+    h('p', { class: 'gate-note' }, 'Po zalogowaniu utwory pobierają się na to urządzenie i grają też bez internetu.'),
+    WIN ? h('div', { class: 'gate-win' }, winButton('pill ghost sm', () => { const b = $('.gate-win'); if (b) b.replaceChildren(h('p', {}, 'Pobieram program. Potem:'), winSteps()); })) : null);
   root.replaceChildren(h('div', { class: 'gate' }, form));
   if (EK) EK.gate(form, async (saved) => {
     if (saved.pub !== S.keyinfo.pub) throw new Error('inna biblioteka');
@@ -917,7 +926,7 @@ function tvInstall(o) {
   if (o.krok === 'blad') return sheet('Telewizor nie przyjął aplikacji', h('div', { class: 'prompt' }, h('p', {}, o.jest && o.jest !== o.ip ? 'W telewizorze jest wpisany adres ' + o.jest + ', a ten laptop ma ' + o.ip + '. Popraw go i kliknij ikonkę telewizora jeszcze raz.' : 'Kliknij ikonkę telewizora jeszcze raz. Jeśli to się powtórzy, pokaż mi to zdanie:'), h('p', { class: 'tv-info' }, o.txt)));
   sheet('Muzyka na Twój telewizor', h('div', { class: 'prompt' },
     h('p', {}, 'Ten jeden raz potrzebny jest pilot, potem wystarczy jedno kliknięcie.'),
-    h('ol', { class: 'steps' },
+    h('ol', { class: 'win-steps' },
       h('li', {}, 'Naciśnij na pilocie domek i wejdź w „Apps” (Aplikacje).'),
       h('li', {}, 'Wpisz tam 1 2 3 4 5. Cyfry pokazuje przycisk „123”.'),
       h('li', {}, 'Włącz „Developer mode” (On), a w „Host PC IP” wpisz:', h('b', { class: 'tv-ip' }, o.ip), 'i naciśnij OK.'),
@@ -1553,6 +1562,7 @@ function topbar() {
       !['search', 'library'].includes(S.route.name) ? h('button', { class: 'iconbtn round dark', 'aria-label': 'Wstecz', onclick: () => history.length > 1 ? history.back() : go('#/') }, ic('back', 20)) : null),
     h('div', { class: 'top-right' },
       h('span', { class: 'status', id: 'status' }),
+      WIN && !['settings'].includes(S.route.name) ? winButton('pill ghost sm top-win', () => sheet('Pobieram program Muzyka', [winSteps()])) : null,
       IN_APK ? h('button', { class: 'iconbtn round dark js-razem', 'aria-label': 'Słuchajcie razem', title: 'Słuchajcie razem', onclick: razemSheet }, ic('people', 20)) : null,
       h('a', { class: 'iconbtn round dark' + (S.route.name === 'settings' ? ' on' : ''), href: ROUTES.settings, 'aria-label': 'Ustawienia', title: 'Ustawienia' }, ic('gear', 20))));
 }
@@ -1770,8 +1780,8 @@ function viewSettings() {
       S.installPrompt ? h('button', { class: 'pill sm', onclick: async () => { S.installPrompt.prompt(); S.installPrompt = null; } }, 'Zainstaluj jako aplikację') : null,
       h('p', { class: 'muted' }, IS_IOS
         ? 'Na iPhonie: Safari → przycisk Udostępnij → „Do ekranu początkowego”. Wtedy odtwarzacz działa jak aplikacja i trzyma muzykę na stałe.'
-        : 'Na Androidzie: menu ⋮ w Chrome → „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”.'),
-      PC && !PROG && /Windows/.test(navigator.userAgent) ? h('p', { class: 'muted' }, 'Na Windows jest też ', h('a', { href: 'Muzyka.exe', download: '' }, 'program Muzyka'), ' z przyciskami na podglądzie z paska zadań.') : null,
+        : WIN || PROG ? '' : 'Na Androidzie: menu ⋮ w Chrome → „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”.'),
+      WIN ? [h('p', {}, 'Program Muzyka na Windows: własna ikonka, tytuł piosenki na pasku zadań, przyciski na podglądzie i włączanie telewizora.'), h('div', { class: 'row-btns' }, winButton('pill sm', () => sheet('Pobieram program Muzyka', [winSteps()])))] : null,
       !S.canVolume ? h('p', { class: 'muted' }, 'Głośność na iPhonie zmieniasz przyciskami telefonu.') : null),
     section('To urządzenie',
       h('button', { class: 'pill ghost sm danger', onclick: () => confirmLogout() }, ic('logout', 18), 'Wyloguj z tego urządzenia')),

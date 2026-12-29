@@ -587,3 +587,13 @@ canvas.fala { display: none; pointer-events: none; }
   .z-fala .fala-pelna { width: 100vw; margin-left: calc(50% - 50vw); height: clamp(110px, 17vh, 190px); }
   .z-fala .fala-pasek { display: block; position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 70px; }
 }
+
+/* program na Windows (1.8.6) */
+.win-steps { text-align: left; margin: 0; padding: 0 4px 6px 24px; list-style: decimal; display: grid; gap: 10px; line-height: 1.45; color: var(--sub); }
+.win-steps li::marker { color: var(--accent); font-weight: 700; }
+.win-steps b { color: var(--text); font-weight: 700; }
+.gate-win { margin-top: 8px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.1); display: grid; gap: 12px; justify-items: center; }
+.gate-win .win-steps { font-size: 14px; }
+.top-win { white-space: nowrap; }
+@media (max-width: 760px) { .top-win { display: none; } }
+.sheet .win-steps { padding: 2px 20px 18px 38px; }
