@@ -69,7 +69,7 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - Miejsce: film to ok. 1–5 MB na utwór; repozytorium 24.12.2026: data ok. 230 MB (granica GitHub Pages to 1 GB).
 
 ## Fale muzyczne (od 1.8.0, 29.12.2026)
-- Maciej: „dodaj jakoś fale muzyczne na główną linię i oddzielną na gitarę, na dole playera, w dziennym trybie i nocnym”. Złota wstęga = główna melodia (gość: saksofon, głos; gdy milczy, prowadzi ją gitara), sześć strun = gitara, każda drga przy szarpnięciu.
+- Maciej: „dodaj jakoś fale muzyczne na główną linię i oddzielną na gitarę, na dole playera, w dziennym trybie i nocnym”. Złota wstęga = główna melodia (gość: saksofon, głos; gdy milczy, prowadzi ją gitara), sześć strun = gitara, każda drga przy szarpnięciu. „Miejsce aktualnego dźwięku ma być na środku ekranu, a linia dźwięku uciekająca w lewo” — po prawej nic nie rysować.
 - Dane liczone wcześniej, plik `data/t/<id>.f` (ok. 18 KB, zaszyfrowany; w index.json pole `f` = wersja), więc fale idą równo także wtedy, gdy gra telewizor. 20 klatek/s po 5 bajtów (opis w `tools/fale/analiza.py`).
 - `tools/fale/rozdziel.py` (osobne środowisko /home/claude/work/fale/v: torch + audio-separator, model `17_HP-Wind_Inst-UVR.pth` z GitHuba TRvlvr/model_repo, bf16 na procesorze, ok. 75 s na utwór) rozdziela instrumenty dęte od reszty;
   dla piosenek z tekstem bierze się głos ze spleetera (`work/teksty/glos`). Potem `analiza.py <id>` i `node tools/fale.mjs <id>=<plik.f>`. `analiza.py` podaje `gosc` = jaką część utworu gra saksofon.
