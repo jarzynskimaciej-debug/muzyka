@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.4';
+  const WER = '1.5';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -659,7 +659,17 @@
     focus();
   }
   const KEYS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok', 10009: 'back', 27: 'back', 8: 'back', 10252: 'pp', 415: 'play', 19: 'pause', 413: 'stop', 417: 'ff', 412: 'rw', 10233: 'nx', 10232: 'pv' };
-  addEventListener('keydown', (e) => { const k = KEYS[e.keyCode]; if (!k) return; e.preventDefault(); try { key(k); } catch (x) { console.error('pilot', k, x); } });
+  // Pilot Samsunga przy jednym naciśnięciu potrafi wysłać klawisz dwa razy (co ok. 150 ms), a drugie OK zatrzymywało dopiero co wybrany utwór.
+  // Dlatego powtórki liczą się tylko przy strzałkach (przewijanie list), a OK, Wstecz i klawisze odtwarzania działają raz na naciśnięcie.
+  const dol = {}, STRZ = { left: 1, right: 1, up: 1, down: 1, ff: 1, rw: 1 }; let okAt = 0;
+  addEventListener('keydown', (e) => {
+    const k = KEYS[e.keyCode]; if (!k) return; e.preventDefault();
+    const t = Date.now(), rep = e.repeat || (dol[k] && t - dol[k] < 700); dol[k] = t;
+    if (rep && (!STRZ[k] || (view === 'now' && noc && (k === 'left' || k === 'right')))) return;
+    if (k === 'ok') { if (t - okAt < 350) return; okAt = t; }
+    try { key(k); } catch (x) { console.error('pilot', k, x); }
+  });
+  addEventListener('keyup', (e) => { const k = KEYS[e.keyCode]; if (k) delete dol[k]; });
   if (T && T.tvinputdevice) for (const n of ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaRewind', 'MediaFastForward', 'MediaTrackPrevious', 'MediaTrackNext']) tv(() => T.tvinputdevice.registerKey(n));
 
   // Przejście na inną aplikację lub HDMI: telewizor i tak wstrzymuje aplikację, więc zatrzymujemy grzecznie i po powrocie gramy dalej.

@@ -9,7 +9,10 @@ app.on('ready', async () => {
   await w.loadURL(process.env.ADRES || 'http://127.0.0.1:18002/ekran.html');
   const js = (c) => w.webContents.executeJavaScript(c, true), sleep = (n) => new Promise((r) => setTimeout(r, n));
   for (const [t, a] of JSON.parse(fs.readFileSync(process.env.PLAN || '/dev/stdin', 'utf8'))) {
-    if (t === 'klawisz') { for (const k of a.split(' ')) { await js(`(()=>{const e=new Event('keydown',{bubbles:true,cancelable:true});Object.defineProperty(e,'keyCode',{value:${VK[k]}});dispatchEvent(e)})()`); await sleep(60); } }
+    const zd = (n, k) => js(`(()=>{const e=new Event('${n}',{bubbles:true,cancelable:true});Object.defineProperty(e,'keyCode',{value:${VK[k]}});dispatchEvent(e)})()`);
+    if (t === 'klawisz') { for (const k of a.split(' ')) { await zd('keydown', k); await sleep(20); await zd('keyup', k); await sleep(400); } }
+    else if (t === 'trzymaj') { await zd('keydown', a); await sleep(150); await zd('keydown', a); await sleep(150); await zd('keydown', a); await zd('keyup', a); }   // jedno dłuższe naciśnięcie
+    else if (t === 'dwa') { for (const n of ['keydown', 'keyup']) await zd(n, a); await sleep(150); for (const n of ['keydown', 'keyup']) await zd(n, a); }   // pilot wysyła dwa razy
     else if (t === 'czekaj') await sleep(a);
     else if (t === 'js') { try { console.log('=>', JSON.stringify(await js(a))); } catch (e) { console.log('=> BŁĄD', e); } }
     else if (t === 'zdjecie') await new Promise((r) => w.capturePage((i) => { fs.writeFileSync(a, i.toPNG()); r(); }));
