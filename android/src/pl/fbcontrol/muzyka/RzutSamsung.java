@@ -165,7 +165,8 @@ final class RzutSamsung extends Rzut {
                             uruchomiono = t; int k = uruchom(); s.log("uruchamiam Muzykę na telewizorze: " + k);
                             glucho = k == 0 ? glucho + 1 : 0;
                             if (glucho >= 2) { x.zamknij(); return; }     // telewizor nie słucha (zgasł): od nowa, z budzeniem
-                            if (k == 404) { koniec = "nie ma jeszcze aplikacji Muzyka. Wgraj ją raz programem Muzyka na laptopie"; x.zamknij(); return; }
+                            if (k == 404 && t - start < 60000) uruchomiono = t - 6000;     // tuż po włączeniu telewizor jeszcze nie zna swoich aplikacji
+                            else if (k == 404) { koniec = "nie ma jeszcze aplikacji Muzyka. Wgraj ją raz programem Muzyka na laptopie"; x.zamknij(); return; }
                         }
                         if (t - start > 90000) { koniec = "nie uruchomił Muzyki"; x.zamknij(); return; }
                     } else if (t - Math.max(start, znikl) > 4000) { koniec = "zamknięty na telewizorze"; x.zamknij(); return; }

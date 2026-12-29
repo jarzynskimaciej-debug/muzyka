@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
  * Chrome sprawdza w .well-known/assetlinks.json („use_as_origin”), że strona i aplikacja należą do siebie.
  */
 final class Most {
-    static final String WERSJA = "2.4";
+    static final String WERSJA = "2.5";
     private static final Uri STRONA = Uri.parse("https://muzyka.fbcontrol.pl");
     static final Handler glowny = new Handler(Looper.getMainLooper());
     private static final ExecutorService wysylka = Executors.newSingleThreadExecutor();

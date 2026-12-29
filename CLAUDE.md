@@ -121,7 +121,8 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
 - W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
-## Aplikacja na Androida (Muzyka.apk, wersja 2.3 z 29.12.2026)
+## Aplikacja na Androida (Muzyka.apk, wersja 2.5 z 29.12.2026)
+- 2.5: świeżo włączony telewizor mówi „nie ma aplikacji” (404) — wierzymy dopiero po 60 s.
 - 2.3: `RzutSamsung.java` — to samo dla Samsunga co na laptopie (szukanie SSDP, budzenie, uruchomienie FBC Muzyki, stałe połączenie). Zapamiętany Samsung (port 0) łączy się od razu po dotknięciu ikonki, „Inny telewizor” pokazuje listę.
 - Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle; biblioteka API 23, nowsze funkcje przez refleksję,
   `foregroundServiceType` wstawia skrypt). Przy zmianie Javy podbić `versionCode` w manifeście i `WERSJA` w Most.java. Instaluje się na starą, nic nie ginie.
