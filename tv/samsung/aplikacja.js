@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '1.2';
+  const WER = '1.3';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -75,17 +75,82 @@
     clearTimeout(wait); want = at || 0; PL.idle = null; PL.state = play ? 'BUFFERING' : 'PAUSED'; T0 = Date.now();
     const my = ++ld, set = (u) => {
       if (my !== ld) return;
-      au.src = u; au.load();
+      const st = str; str = null;
+      if (typeof u !== 'string') { try { str = strumien(u); u = str.url; } catch (e) { Z.blad = 'plik: ' + (e && e.message); u = c.u; } }
+      au.src = u; au.load(); if (st) URL.revokeObjectURL(st.url);
       if (want) au.addEventListener('loadedmetadata', function f() { au.removeEventListener('loadedmetadata', f); if (my !== ld) return; try { au.currentTime = want; } catch (e) { } want = 0; });
       if (PL.state !== 'PAUSED') go();
     };
-    const u = Z.url(c); if (typeof u === 'string') set(u); else { au.pause(); u.then(set); }
+    const u = Z.url(c); if (u.then) { au.pause(); u.then(set); } else set(u);
     if (c.i) { const r = (mem.get('ostatnie') || []).filter((x) => x !== c.i); r.unshift(c.i); mem.put('ostatnie', r.slice(0, 20)); }
     remember(); changed(true);
   }
+  // ---- granie z pamięci. Odtwarzacz Samsunga nie przyjmuje zwykłego adresu blob: („Format error”), ale przyjmuje strumień (MediaSource).
+  // Strumień musi być pocięty na kawałki, więc zwykły plik m4a przepisujemy w locie: te same dane, nowy spis (init + moof/mdat po ok. 4 s).
+  const MIME = 'audio/mp4; codecs="mp4a.40.2"';
+  const MSE = () => { try { return !!window.MediaSource && MediaSource.isTypeSupported(MIME); } catch (e) { return false; } };
+  function potnij(ab) {
+    const d = new DataView(ab), u8 = new Uint8Array(ab), typ = (q) => String.fromCharCode(u8[q + 4], u8[q + 5], u8[q + 6], u8[q + 7]);
+    const box = (a, b, t) => { for (let q = a; q + 8 <= b;) { let n = d.getUint32(q); if (n === 1) n = d.getUint32(q + 8) * 4294967296 + d.getUint32(q + 12); if (!n) n = b - q; if (n < 8) break; if (typ(q) === t) return [q + 8, q + n, q]; q += n; } return null; };
+    const moov = box(0, ab.byteLength, 'moov'); if (!moov) throw new Error('to nie jest m4a');
+    let trak = null, q0 = moov[0]; for (;;) { const t = box(q0, moov[1], 'trak'); if (!t) break; const md = box(t[0], t[1], 'mdia'), h = md && box(md[0], md[1], 'hdlr'); if (h && String.fromCharCode(...u8.subarray(h[0] + 8, h[0] + 12)) === 'soun') { trak = md; break; } q0 = t[1]; }
+    if (!trak) throw new Error('brak dźwięku');
+    const mdhd = box(trak[0], trak[1], 'mdhd'), skala = d.getUint32(mdhd[0] + (u8[mdhd[0]] === 1 ? 20 : 12)), minf = box(trak[0], trak[1], 'minf'), stbl = box(minf[0], minf[1], 'stbl'), b = (t) => box(stbl[0], stbl[1], t);
+    const stsd = b('stsd'), stts = b('stts'), stsz = b('stsz'), stsc = b('stsc'), stco = b('stco'), co64 = b('co64');
+    const ile = d.getUint32(stsz[0] + 8), staly = d.getUint32(stsz[0] + 4), roz = new Uint32Array(ile), czas = new Uint32Array(ile + 1), gdzie = new Float64Array(ile);
+    for (let i = 0; i < ile; i++) roz[i] = staly || d.getUint32(stsz[0] + 12 + i * 4);
+    for (let i = 0, k = 0, n = d.getUint32(stts[0] + 4); i < n; i++) { const c = d.getUint32(stts[0] + 8 + i * 8), x = d.getUint32(stts[0] + 12 + i * 8); for (let j = 0; j < c && k < ile; j++, k++) czas[k + 1] = czas[k] + x; }
+    const co = stco || co64, nco = d.getUint32(co[0] + 4), poz = (i) => (stco ? d.getUint32(co[0] + 8 + i * 4) : d.getUint32(co[0] + 8 + i * 8) * 4294967296 + d.getUint32(co[0] + 12 + i * 8));
+    for (let i = 0, k = 0, n = d.getUint32(stsc[0] + 4); i < n; i++) {
+      const od = d.getUint32(stsc[0] + 8 + i * 12), pr = d.getUint32(stsc[0] + 12 + i * 12), do_ = i + 1 < n ? d.getUint32(stsc[0] + 20 + i * 12) : nco + 1;
+      for (let c = od; c < do_ && k < ile; c++) for (let j = 0, p = poz(c - 1); j < pr && k < ile; j++, k++) { gdzie[k] = p; p += roz[k]; }
+    }
+    // pisanie pudełek
+    const cat = (l) => { let n = 0; for (const x of l) n += x.length; const o = new Uint8Array(n); let q = 0; for (const x of l) { o.set(x, q); q += x.length; } return o; };
+    const u32 = (...x) => { const o = new Uint8Array(x.length * 4), v = new DataView(o.buffer); x.forEach((y, i) => v.setUint32(i * 4, y >>> 0)); return o; };
+    const pud = (t, ...x) => { const w = cat(x), o = new Uint8Array(w.length + 8); new DataView(o.buffer).setUint32(0, o.length); for (let i = 0; i < 4; i++) o[4 + i] = t.charCodeAt(i); o.set(w, 8); return o; };
+    const tekst = (t) => new Uint8Array([...t].map((c) => c.charCodeAt(0))), M = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000], dl = czas[ile];
+    const init = cat([pud('ftyp', tekst('iso5'), u32(1), tekst('iso5mp41')), pud('moov',
+      pud('mvhd', u32(0, 0, 0, skala, 0, 0x10000, 0x01000000, 0, 0, ...M, 0, 0, 0, 0, 0, 0, 2)),
+      pud('trak', pud('tkhd', u32(7, 0, 0, 1, 0, 0, 0, 0, 0, 0x01000000, ...M, 0, 0)),
+        pud('mdia', pud('mdhd', u32(0, 0, 0, skala, 0, 0x55c40000)), pud('hdlr', u32(0, 0), tekst('soun'), u32(0, 0, 0), new Uint8Array([0])),
+          pud('minf', pud('smhd', u32(0, 0)), pud('dinf', pud('dref', u32(0, 1), pud('url ', u32(1)))), pud('stbl', u8.slice(stsd[2], stsd[1]), pud('stts', u32(0, 0)), pud('stsc', u32(0, 0)), pud('stsz', u32(0, 0, 0)), pud('stco', u32(0, 0)))))),
+      pud('mvex', pud('trex', u32(0, 1, 1, 0, 0, 0))))]);
+    const cz = []; for (let i = 0; i < ile;) { let j = i; while (j < ile && czas[j] - czas[i] < skala * 4) j++; cz.push([i, j, czas[i] / skala]); i = j; }
+    const kawalek = (k) => {
+      const [i, j] = cz[k], n = j - i, w = new Uint32Array(n * 2); let raz = 0; for (let x = 0; x < n; x++) { w[x * 2] = czas[i + x + 1] - czas[i + x]; w[x * 2 + 1] = roz[i + x]; raz += roz[i + x]; }
+      const mk2 = (off) => pud('moof', pud('mfhd', u32(0, k + 1)), pud('traf', pud('tfhd', u32(0x020000, 1)), pud('tfdt', u32(0x01000000, 0, czas[i])), pud('trun', u32(0x000301, n, off), u32(...w))));
+      const g = mk2(mk2(0).length + 8), o = new Uint8Array(g.length + 8 + raz); o.set(g); new DataView(o.buffer).setUint32(g.length, raz + 8); o.set(tekst('mdat'), g.length + 4);
+      for (let x = i, q = g.length + 8; x < j; x++) { o.set(u8.subarray(gdzie[x], gdzie[x] + roz[x]), q); q += roz[x]; }
+      return o;
+    };
+    return { init, kawalek, cz, dl: dl / skala };
+  }
+  // Podaje kawałki do odtwarzacza: ok. 40 s naprzód, stare usuwa.
+  let str = null;
+  function strumien(ab) {
+    const f = potnij(ab), ms = new MediaSource(), S = { url: URL.createObjectURL(ms), dl: f.dl, koniec: false }; let sb = null, kol = [];
+    const w = (t) => { let i = 0; while (i + 1 < f.cz.length && f.cz[i + 1][2] <= t) i++; return i; };
+    S.karm = () => {
+      if (!sb || str !== S || sb.updating || ms.readyState !== 'open' && !S.koniec) return;
+      try {
+        if (kol.length) return sb.appendBuffer(kol.shift());
+        const t = want || au.currentTime || 0, b = sb.buffered; let do_ = -1; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + .15 && b.end(i) > t) do_ = b.end(i);
+        if (do_ < 0) { const k = w(t); S.koniec = false; return sb.appendBuffer(f.kawalek(k)); }
+        if (do_ - t < 40 && do_ < f.dl - .12) { const k = w(do_ + .05); return sb.appendBuffer(f.kawalek(k)); }
+        if (b.length && b.start(0) < t - 30) return sb.remove(0, t - 15);
+        if (do_ >= f.dl - .12 && ms.readyState === 'open' && !S.koniec) { S.koniec = true; ms.endOfStream(); }
+      } catch (e) { Z.blad = 'strumień: ' + (e && (e.name + ' ' + e.message)); if (e && e.name === 'QuotaExceededError' && sb.buffered.length && sb.buffered.start(0) < au.currentTime - 6) { try { sb.remove(0, au.currentTime - 3); } catch (x) { } } }
+    };
+    ms.addEventListener('sourceopen', () => { if (sb || str !== S) return; try { sb = ms.addSourceBuffer(MIME); ms.duration = f.dl; sb.addEventListener('updateend', S.karm); kol = [f.init]; S.karm(); } catch (e) { Z.blad = 'strumień: ' + (e && e.message); zPamieciNie(); } });
+    return S;
+  }
+  au.addEventListener('timeupdate', () => str && str.karm()); au.addEventListener('seeking', () => str && str.karm());
+  function zPamieciNie() { Z.ok = false; mem.put('mse', false); const g = PL.state !== 'PAUSED', t = pos(); str = null; load(t, g); }
+
   // ---- cała muzyka w pamięci telewizora: utwory pobierają się po kolei w tle, potem ruszają od razu i bez internetu
   let T0 = 0; const czasy = [];
-  const Z = { db: null, have: new Set(), urls: new Map(), ok: mem.get('blob') !== false, pelno: false, robi: null, blad: '' };
+  const Z = { db: null, have: new Set(), urls: new Map(), ok: mem.get('mse') !== false && MSE(), pelno: false, robi: null, blad: '' };
   const idb = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const zapis = (f) => new Promise((ok, no) => { const t = Z.db.transaction('a', 'readwrite'); t.oncomplete = () => ok(); t.onabort = t.onerror = () => no(t.error || new Error('zapis')); f(t.objectStore('a')); });
   const kl = (c) => { const m = c.u.match(/[?&]k=([^&]+)/); return m ? m[1] : ''; };
@@ -105,9 +170,10 @@
     return idb(Z.db.transaction('a').objectStore('a').get(n)).then((b) => { if (!b) throw new Error('brak'); return Z.trzymaj(n, b); }).catch(() => { Z.have.delete(n); return c.u; });
   };
   Z.trzymaj = (n, b) => {   // w pamięci podręcznej tylko sąsiedzi granego utworu
-    if (!Z.urls.has(n)) Z.urls.set(n, URL.createObjectURL(b instanceof Blob ? b : new Blob([b], { type: 'audio/mp4' })));
+    if (b instanceof Blob) return new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(Z.trzymaj(n, f.result)); f.onerror = () => no(f.error); f.readAsArrayBuffer(b); });
+    if (!Z.urls.has(n)) Z.urls.set(n, b);
     const u = Z.urls.get(n), c = cur(), blisko = new Set([-1, 0, 1, 2].map((d) => PL.q[(PL.i + d + PL.q.length) % (PL.q.length || 1)]).filter(Boolean).map(nz)); if (c) blisko.add(nz(c)); blisko.add(n);
-    for (const [k, v] of Z.urls) if (!blisko.has(k)) { URL.revokeObjectURL(v); Z.urls.delete(k); }
+    for (const k of [...Z.urls.keys()]) if (!blisko.has(k)) Z.urls.delete(k);
     return u;
   };
   const pobierz = (u) => new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open('GET', u); x.responseType = 'arraybuffer'; x.timeout = 90000; x.onload = () => (x.status === 200 && x.response && x.response.byteLength > 50000 ? ok(x.response) : no(new Error('HTTP ' + x.status))); x.onerror = x.ontimeout = () => no(new Error('sieć')); x.send(); });
@@ -123,13 +189,13 @@
     try {
       const b = wBazie ? await idb(Z.db.transaction('a').objectStore('a').get(nz(x))) : await pobierz(x.u);
       if (!wBazie && Z.db && !Z.pelno) { try { await zapis((s) => s.put(new Blob([b], { type: 'audio/mp4' }), nz(x))); Z.have.add(nz(x)); } catch (e) { Z.blad = 'zapis: ' + (e && (e.name + ' ' + e.message)); if (/quota/i.test(Z.blad)) Z.pelno = true; else Z.db = null; } }
-      if (sas.some((y) => y && y.i === x.i)) Z.trzymaj(nz(x), b);
+      if (sas.some((y) => y && y.i === x.i)) await Z.trzymaj(nz(x), b);
       Z.zle = 0;
     } catch (e) { Z.blad = 'pobieranie: ' + (e && e.message); Z.zle = (Z.zle || 0) + 1; }
     Z.robi = null; clearTimeout(Z.t); Z.t = setTimeout(Z.dalej, Z.zle ? Math.min(60000, 3000 << Z.zle) : 400);
     if (Z.have.size !== Z.mowil && (Z.have.size % 5 === 0 || Z.have.size >= (lib ? lib.t.length : 0))) { Z.mowil = Z.have.size; send({ t: 'zapis', n: ile(), z: lib ? lib.t.length : 0 }); }
   };
-  const ile = () => (lib ? lib.t.filter((y) => y.k && Z.have.has(y.i + '.' + y.k.slice(0, 12))).length : 0);
+  const ile = () => (!Z.ok ? 0 : lib ? lib.t.filter((y) => y.k && Z.have.has(y.i + '.' + y.k.slice(0, 12))).length : 0);
   Z.sprzataj = () => { if (!Z.db || !lib || !lib.t.length) return; const zyja = new Set(lib.t.map((y) => y.i + '.' + String(y.k).slice(0, 12))), out = [...Z.have].filter((k) => !zyja.has(k)); if (out.length) zapis((s) => out.forEach((k) => s.delete(k))).then(() => { out.forEach((k) => Z.have.delete(k)); Z.pelno = false; }).catch(() => {}); };
 
   function go() {
@@ -169,16 +235,14 @@
   const remember = () => mem.put('stan', { q: PL.q.map((x) => x.i), i: PL.i, rep: PL.rep, mix: PL.mix, name: PL.name, key: PL.key });
   function broken() {
     clearTimeout(wait);
-    if (au.error && /^blob:/.test(au.src)) {      // ten telewizor nie gra z pamięci: wracamy do sieci, na stałe
-      Z.blad = 'blob: ' + au.error.code + ' ' + (au.error.message || ''); Z.ok = false; mem.put('blob', false); return load(pos(), PL.state !== 'PAUSED');
-    }
+    if (au.error && str) { Z.blad = 'strumień: ' + au.error.code + ' ' + (au.error.message || ''); return zPamieciNie(); }      // ten telewizor nie gra z pamięci: dalej z sieci
     if (PL.state === 'PAUSED' && !au.error) return;
     const c = cur(), t = pos(); if (!c) return;
     if (retry !== c.n) { retry = c.n; wait = setTimeout(() => load(t, PL.state !== 'PAUSED'), 1500); return; }   // raz ten sam utwór od nowa
     if (++bad > 3) { PL.state = 'IDLE'; PL.idle = 'ERROR'; changed(); return say('Nie mogę pobrać muzyki. Sprawdź, czy telewizor ma internet.'); }
     say('Nie udało się wczytać „' + c.t + '”. Gram następny.'); wait = setTimeout(() => step(1, true), 1200);
   }
-  au.addEventListener('playing', () => { if (T0) { czasy.push([Date.now() - T0, /^blob:/.test(au.src) ? 'pamięć' : 'sieć']); if (czasy.length > 30) czasy.shift(); T0 = 0; } clearTimeout(Z.t); Z.t = setTimeout(Z.dalej, 1500); bad = 0; retry = 0; clearTimeout(wait); if (PL.state !== 'PLAYING') { PL.state = 'PLAYING'; } changed(); });
+  au.addEventListener('playing', () => { if (T0) { czasy.push([Date.now() - T0, str ? 'pamięć' : 'sieć']); if (czasy.length > 30) czasy.shift(); T0 = 0; } clearTimeout(Z.t); Z.t = setTimeout(Z.dalej, 1500); bad = 0; retry = 0; clearTimeout(wait); if (PL.state !== 'PLAYING') { PL.state = 'PLAYING'; } changed(); });
   au.addEventListener('waiting', () => { if (PL.state === 'PLAYING') { PL.state = 'BUFFERING'; changed(); clearTimeout(wait); wait = setTimeout(broken, 20000); } });
   au.addEventListener('ended', () => step(1, true));
   au.addEventListener('error', broken);
