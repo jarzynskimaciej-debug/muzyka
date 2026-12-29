@@ -1,9 +1,9 @@
-import * as K from './crypto.js?v=1.8.6';
-import { createTV, castable } from './tv.js?v=1.8.6';
-import { createLyrics } from './teksty.js?v=1.8.6';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.6';
+import * as K from './crypto.js?v=1.8.7';
+import { createTV, castable } from './tv.js?v=1.8.7';
+import { createLyrics } from './teksty.js?v=1.8.7';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.8.7';
 
-const VERSION = '1.8.6';
+const VERSION = '1.8.7';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -989,15 +989,35 @@ async function doRefresh() {
   uploadPending();
 }
 
+async function rownolegle(lista, ile, fn) {
+  const q = lista.slice();
+  await Promise.all(Array.from({ length: ile }, async () => { while (q.length) await fn(q.shift()); }));
+}
 async function syncTracks(idx) {
   const remote = new Map(idx.tracks.map((t) => [t.id, t]));
-  for (const t of idx.tracks) {
+  const films = Object.fromEntries(idx.tracks.filter((t) => t.v).map((t) => [t.id, t.v]));
+  if (JSON.stringify(films) !== JSON.stringify(S.films)) { S.films = films; await DB.put('kv', films, 'films'); }
+  const born = Object.fromEntries(idx.tracks.filter((t) => t.p).map((t) => [t.id, t.p]));
+  if (JSON.stringify(born) !== JSON.stringify(S.born)) { S.born = born; await DB.put('kv', born, 'born'); }
+  const fale = Object.fromEntries(idx.tracks.filter((t) => t.f).map((t) => [t.id, t.f]));
+  if (JSON.stringify(fale) !== JSON.stringify(S.fale)) { S.fale = fale; await DB.put('kv', fale, 'fale'); faDla = '-'; }
+  // Nowe urządzenie wczytuje wszystko od zera (29.12.2026: „moja apka nie ma muzyki całej, czemu?”): po osiem naraz, od najnowszych, i widać, ile już jest.
+  const nowe = idx.tracks.filter((t) => { const l = S.tracks.get(t.id); return !(l && l.source === 'lib' && (l.u || 0) >= (t.u || 0)); }).sort((a, b) => String(b.p || b.added).localeCompare(String(a.p || a.added)));
+  if (nowe.length > 5) S.lib = { total: nowe.length, done: 0 };
+  let mal = Date.now();
+  await rownolegle(nowe, 8, async (t) => {
+    await jeden(t);
+    if (!S.lib) return;
+    S.lib.done++; renderStatus();
+    if (Date.now() - mal > 1500) { mal = Date.now(); renderAll(); }
+  });
+  S.lib = null;
+  async function jeden(t) {
     const local = S.tracks.get(t.id);
-    if (local && local.source === 'lib' && (local.u || 0) >= (t.u || 0)) continue;
-    if (local && local.source === 'local') { local.source = 'lib'; local.u = t.u || 0; await DB.put('meta', local); continue; }
+    if (local && local.source === 'local') { local.source = 'lib'; local.u = t.u || 0; await DB.put('meta', local); return; }
     try {
       const enc = await readData(`t/${t.id}.m`, { fresh: !!local });
-      if (!enc) continue;
+      if (!enc) return;
       const m = await K.openJSON(enc, S.priv, S.pub);
       const meta = { ...m, id: t.id, source: 'lib', added: m.added || t.added, u: t.u || m.u || 0 };
       if (m.cover && !(await DB.get('cover', t.id))) {
@@ -1008,12 +1028,6 @@ async function syncTracks(idx) {
       S.tracks.set(t.id, meta);
     } catch (e) { console.warn('meta', t.id, e); }
   }
-  const films = Object.fromEntries(idx.tracks.filter((t) => t.v).map((t) => [t.id, t.v]));
-  if (JSON.stringify(films) !== JSON.stringify(S.films)) { S.films = films; await DB.put('kv', films, 'films'); }
-  const born = Object.fromEntries(idx.tracks.filter((t) => t.p).map((t) => [t.id, t.p]));
-  if (JSON.stringify(born) !== JSON.stringify(S.born)) { S.born = born; await DB.put('kv', born, 'born'); }
-  const fale = Object.fromEntries(idx.tracks.filter((t) => t.f).map((t) => [t.id, t.f]));
-  if (JSON.stringify(fale) !== JSON.stringify(S.fale)) { S.fale = fale; await DB.put('kv', fale, 'fale'); faDla = '-'; }
   FL.pobierz();
   for (const t of idx.tracks) {
     if (!t.l) { if (LY.has(t.id)) await LY.drop(t.id); continue; }
@@ -1033,11 +1047,13 @@ const normName = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(
 async function applyQueue(idx) {
   if (!idx.queue.length) return;
   const done = new Set((await DB.get('kv', 'qdone')) || []);
-  const before = done.size, added = new Map();
+  const before = done.size, added = new Map(), pliki = new Map(), czeka = idx.queue.filter((q) => !done.has(q.id));
+  if (!czeka.length) return;
+  await rownolegle(czeka, 8, async (q) => { try { pliki.set(q.id, await readData(`q/${q.id}.q`)); } catch (e) { console.warn('queue', q.id, e); } });
   for (const q of idx.queue) {
     if (done.has(q.id)) continue;
     try {
-      const enc = await readData(`q/${q.id}.q`);
+      const enc = pliki.get(q.id);
       if (!enc) continue;
       const op = await K.openJSON(enc, S.priv, S.pub);
       if (op.op === 'add' && op.playlist && op.track) {
@@ -1572,6 +1588,7 @@ function renderStatus() {
   if (!el) return;
   let content = null, cls = 'status';
   if (!navigator.onLine) { content = [ic('offline', 16), 'Offline']; cls += ' warn'; }
+  else if (S.lib) { content = [h('span', { class: 'spinner xs' }), `Wczytuję utwory: ${S.lib.done} z ${S.lib.total}`]; }
   else if (S.dl.busy) { content = [h('span', { class: 'spinner xs' }), `Pobieram ${Math.min(S.dl.done + 1, S.dl.total)} z ${S.dl.total}`]; }
   else if (S.refreshErr) { content = [ic('offline', 16), 'Brak połączenia z biblioteką']; cls += ' warn'; }
   else if (S.tracks.size && [...S.tracks.values()].every((m) => S.cached.has(m.id))) { content = [ic('dl', 16, 'acc'), 'Wszystko na urządzeniu']; cls += ' ok'; }
@@ -1607,6 +1624,7 @@ function viewHome() {
     h('p', { class: 'foot-note' }, 'Muzyka ' + VERSION));
 }
 function emptyLib() {
+  if (navigator.onLine && !S.lastRefresh && !S.refreshErr) return h('div', { class: 'empty' }, h('h2', {}, 'Wczytuję Twoją muzykę…'), h('p', {}, 'Pierwszy raz na tym urządzeniu trwa to chwilę. Potem wszystko jest pod ręką, także bez internetu.'));
   return h('div', { class: 'empty' },
     h('h2', {}, 'Biblioteka jest jeszcze pusta'),
     h('p', {}, 'Wyślij Claude\'owi link do piosenki z Gemini albo dodaj plik z tego urządzenia.'),

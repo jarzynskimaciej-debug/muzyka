@@ -21,6 +21,8 @@ dlatego **każdy plik z muzyką, okładką, opisem i playlistą jest zaszyfrowan
 - `data/s/<nazwa>.s` — link do jednego utworu: klucze tego utworu + tytuł, zaszyfrowane kodem z linku.
 - `data/sync.enc` — (opcjonalnie) zaszyfrowany klucz GitHub do synchronizacji playlist i wysyłania plików z odtwarzacza.
 
+- **Pierwsze wczytanie na nowym urządzeniu (1.8.7, 29.12.2026: „moja apka na win nie ma muzyki całej, czemu?”):** opisy, okładki i zlecenia idą po 8 naraz od najnowszych, lista dorysowuje się w trakcie, u góry „Wczytuję utwory: 52 z 119”. Wcześniej szło po jednym i przez pół minuty pisało „Biblioteka jest jeszcze pusta”. Sam dźwięk (ok. 490 MB) pobiera się potem w tle po 2. Playlisty na nowym urządzeniu powstają tylko ze zleceń `data/q`; ułożone ręcznie przechodzą dopiero po włączeniu synchronizacji (29.12.2026 wyłączona).
+
 ## Dodanie utworu (najczęstsze zadanie)
 Maciej przysyła link `share.gemini.google/...` albo plik (mp4/m4a/mp3).
 1. Link z Gemini: otworzyć w Chrome Macieja, w stronie wziąć `document.querySelector('video').currentSrc`
