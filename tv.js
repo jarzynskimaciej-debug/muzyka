@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.9.2';
-import { createMost } from './most.js?v=1.9.2';
+import * as K from './crypto.js?v=1.9.3';
+import { createMost } from './most.js?v=1.9.3';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -268,7 +268,7 @@ export function createTV(app) {
     const s = session(), dev = s && s.getCastDevice();
     resumed = resumed || (tv.hasMedia() && S.tracks.has(idOf(media())));
     tv.on = true; tv.name = (dev && dev.friendlyName) || 'telewizor';
-    watched = null; curItem = null; userStop = false; count = Infinity;
+    watched = null; curItem = null; userStop = false; count = Infinity; lastQ = '';
     if (s) s.addEventListener(api.framework.SessionEventType.MEDIA_SESSION, watch);
     tv.at = Date.now(); tv.idle = !resumed;
     readPlayer();
@@ -323,6 +323,8 @@ export function createTV(app) {
     if ('fale' in o) tv.waves = !!o.fale;
     tv.own = !!(o.on && o.tv); fast = tv.own && parseFloat(o.tv) >= 1.2;
     if (!tv.own) lastQ = '';
+    tv.screen = tv.own ? parseFloat(o.tv) || 1 : 0;
+    if (tv.own && !o.laczy && tv.screen >= 2.6 && most && app.lacznik) app.lacznik().then((z) => { if (z && tv.own) most.send({ t: 'lacznik', ...z }); }).catch(() => {});
     if (tv.own && !o.laczy && 'bib' in o) { libV = o.bib || ''; clearTimeout(own.t); own.t = setTimeout(tv.sendLibrary, libV ? 6000 : 0); }      // sterowanie ma pierwszeństwo przed odświeżaniem biblioteki
   }
   tv.sendLibrary = () => {
@@ -377,6 +379,8 @@ export function createTV(app) {
     return false;
   };
   tv.stop = () => { userStop = true; if (ctx) ctx.endCurrentSession(true); };
+  // Rozłączenie bez zatrzymywania telewizora: własna aplikacja dostaje „zostaw” i nie słucha następującego po nim „stop”.
+  tv.odlacz = () => { userStop = true; if (tv.own && most) most.send({ t: 'zostaw' }); if (ctx) ctx.endCurrentSession(false); };
 
   // -------------------------------------------------------------- sterowanie
   tv.load = load;

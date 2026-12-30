@@ -139,7 +139,7 @@ html,body{overflow:hidden;background:#000}
 #now .spin{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border:5px solid rgba(0,0,0,.2);border-top-color:#000;border-radius:50%;animation:kr .9s linear infinite}
 @keyframes kr{to{transform:rotate(360deg)}}
 
-/* ---- fale: złota = melodia, struny = gitara; pełne, gdy znikną przyciski */
+/* ---- fala: złota linia = melodia; pełna, gdy znikną przyciski */
 #now .fale{position:absolute;left:0;bottom:14px;opacity:0;transition:opacity .7s}
 #now.zfala .fale{opacity:.16}
 #now.zfala.cicho .fale{opacity:1}

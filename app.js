@@ -1,11 +1,11 @@
-import * as K from './crypto.js?v=1.9.2';
-import { createTV, castable } from './tv.js?v=1.9.2';
-import { createLyrics } from './teksty.js?v=1.9.2';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.2';
-import { createZdalnie } from './zdalnie.js?v=1.9.2';
-import { APKI, DOMYSLNY, KOLEJNOSC, kroki, kodQR, wyslij } from './pobierz.js?v=1.9.2';
+import * as K from './crypto.js?v=1.9.3';
+import { createTV, castable } from './tv.js?v=1.9.3';
+import { createLyrics } from './teksty.js?v=1.9.3';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.3';
+import { createZdalnie } from './zdalnie.js?v=1.9.3';
+import { APKI, DOMYSLNY, KOLEJNOSC, kroki, kodQR, wyslij } from './pobierz.js?v=1.9.3';
 
-const VERSION = '1.9.2';
+const VERSION = '1.9.3';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -78,6 +78,8 @@ const P = {
   mic: 'M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
   expand: 'M10 21v-2H6.41l4.5-4.5-1.41-1.41-4.5 4.5V14H3v7h7zm4.5-10.09l4.5-4.5V10h2V3h-7v2h3.59l-4.5 4.5 1.41 1.41z',
   people: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
+  sync: 'M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z',
+  syncOff: 'M10 6.35V4.26c-.8.21-1.55.54-2.23.96l1.46 1.46c.25-.12.5-.24.77-.33zm-7.14-.94 2.36 2.36A7.925 7.925 0 0 0 4 12c0 2.21.91 4.2 2.36 5.64L4 20h6v-6l-2.24 2.24A6.003 6.003 0 0 1 6 12c0-1 .25-1.94.68-2.77l8.08 8.08c-.25.13-.5.25-.77.34v2.09c.8-.21 1.55-.54 2.23-.96l2.36 2.36 1.27-1.27L4.14 4.14 2.86 5.41zM20 4h-6v6l2.24-2.24A6.003 6.003 0 0 1 18 12c0 1-.25 1.94-.68 2.77l1.46 1.46A7.925 7.925 0 0 0 20 12c0-2.21-.91-4.2-2.36-5.64L20 4z',
   getapp: 'M17 18H7V6h7V1H7c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2v-5h-2v2zm1-4 5-5-1.41-1.41L19 10.17V3h-2v7.17l-2.59-2.58L13 9l5 5z',
   laptop: 'M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z',
   phone: 'M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z',
@@ -228,7 +230,7 @@ const root = document.getElementById('app');
 const CAST = createTV({
   razem: (o) => RZ.receive(o), known: (v) => { if (!PROG) { RZ.start(v); renderRazem(); } },
   S, headOf, toast, hold: IS_ANDROID, phoneApp: IN_APK, openPicker, library: tvLibrary, onInstall: tvInstall,
-  film: (id) => S.films[id] || 0, words: () => S.settings.tvWords !== false,   // tekst piosenki na telewizorze
+  lacznik: () => ZD.forTv(), film: (id) => S.films[id] || 0, words: () => S.settings.tvWords !== false,   // tekst piosenki na telewizorze
   kvGet: (k) => DB.get('kv', k),
   kvPut: (k, v) => DB.put('kv', v, k),
   onChange() { if (TV.on) { setLoading(TV.loading); tvSession(); } renderPlayState(); renderVolume(); renderTV(); onTime(); },
@@ -238,6 +240,7 @@ const CAST = createTV({
   onStart({ resumed }) {
     if (RZ.on) RZ.leave(true);
     if (ZD.on) ZD.leave('cicho');
+    if (S.settings.osobno) { S.settings.osobno = false; saveSettings(); ZD.toggleSetting(); }      // wybrał telewizor, więc już nie gra osobno
     const t = audio.currentTime || 0, was = !audio.paused || zdNaTv > Date.now(), back = lost && !was ? whereNow(lost) : null;
     audio.pause(); zdNaTv = 0;
     setLost(null);
@@ -295,6 +298,7 @@ const CAST = createTV({
     setLoading(false); setMSState('paused'); msKey = '';
     if (!S.priv) return setLost(null);
     updateMediaSession(S.tracks.get(curId));
+    if (odlaczam) { odlaczam = false; setLost(null); if (curId) playAt(S.qi, { autoplay: false, at: time + (playing ? Math.max(0, (Date.now() - at) / 1000) : 0) }); return renderSync(); }
     const gone = !user && !idle && curId ? { name, qi: S.qi, time, at, playing } : null;
     setLost(gone);
     if (user) toast('Odtwarzanie wróciło na to urządzenie.');
@@ -379,20 +383,21 @@ const ZD = createZdalnie({
     const k = (await DB.get('kv', 'key')) || JSON.parse(sessionStorage.getItem('mzk.key') || 'null');
     return k && S.priv ? K.sha256(new TextEncoder().encode('muzyka-zdalnie|' + k.d + '|' + k.pub)) : null;
   },
-  on: () => !!S.priv && !IS_BIG && !S.pendingCode && S.settings.zdalnie !== false,
+  on: () => !!S.priv && !IS_BIG && !S.pendingCode && S.settings.zdalnie !== false && !S.settings.osobno,
   mine: () => !RZ.on,
+  onNear: () => renderSync(),
   busy: () => !audio.paused || CAST.on || RZ.on || RZ.guests.size > 0,
   now: () => ({ q: S.queue, o: S.order, qi: S.qi, ctx: S.ctx, sh: S.shuffle, rep: S.repeat, id: curId, play: isPlaying(), time: lyTime(), dur: curDur(), tv: CAST.on ? CAST.name : null, kind: PC ? 'pc' : 'tel' }),
   onJoin(c) {
     zdMine = { order: S.order, queue: S.queue, qi: S.qi, ctx: S.ctx, shuffle: S.shuffle, repeat: S.repeat, id: curId };
     zdTu = false; setLost(null);
     document.body.classList.add('gosc');
-    toast('Gra na: ' + (ZD.tv || c.name) + '. Możesz sterować stąd.');
+    toast('Zsynchronizowano z: ' + (ZD.tv || c.name));
   },
-  onSwitch() { zdTu = false; },
+  onSwitch() { zdTu = false; renderSync(); },
   onLeave(c, why) {
     document.body.classList.remove('gosc'); zdTu = false;
-    const m = zdMine; zdMine = null;
+    const m = zdMine; zdMine = null; setTimeout(renderSync, 0);
     if (why === 'biore' || !m) return;
     const { id, ...rest } = m; Object.assign(S, rest); curId = id;
     if (!$('#main')) return;
@@ -414,13 +419,14 @@ async function zdTake(autoplay = true) {
   if (!id) return renderAll();
   await playAt(S.qi, { autoplay, at: t });
 }
-const zdIcon = () => (ZD.tv ? 'tvOn' : ZD.kind() === 'pc' ? 'laptop' : 'phone');
+const zdIcon = () => (ZD.tv || ZD.kind() === 'tv' ? 'tvOn' : ZD.kind() === 'pc' ? 'laptop' : 'phone');
 const zdHere = () => (PC ? 'na tym komputerze' : 'na tym telefonie');
 function zdSheet() {
   sheet('Gra na: ' + (ZD.tv || ZD.name), h('div', { class: 'acts' },
     act(ZD.playing ? 'pause' : 'play', ZD.playing ? 'Zatrzymaj' : 'Graj dalej', () => toggle()),
     act(PC ? 'laptop' : 'phone', 'Przenieś muzykę tutaj, graj ' + zdHere(), () => zdTake()),
-    ZD.tv ? null : act('tv', 'Przenieś na telewizor', async () => { await zdTake(false); zdNaTv = Date.now() + 90000; openTV(); }),
+    act('sync', 'Odłącz, graj osobno ' + zdHere() + ' (tam gra dalej)', odlacz),
+    ZD.tv || ZD.kind() === 'tv' ? null : act('tv', 'Przenieś na telewizor', async () => { await zdTake(false); zdNaTv = Date.now() + 90000; openTV(); }),
     act('close', 'To nie moje urządzenie, nie pokazuj', () => { ZD.alien(); toast('Ukryte. Przywrócisz je w Ustawieniach.'); }),
     h('p', { class: 'sheet-note' }, (ZD.tv ? 'Telewizorem steruje: ' + ZD.name + '. ' : '') + 'Przyciski w odtwarzaczu działają teraz na tamtym urządzeniu.')));
 }
@@ -428,8 +434,55 @@ function zdSheet() {
 function zdWhere(go) {
   sheet('Gdzie zagrać?', h('div', { class: 'acts' },
     act(zdIcon(), 'Tam, gdzie teraz: ' + (ZD.tv || ZD.name), () => { zdTu = true; go(); }),
-    act(PC ? 'laptop' : 'phone', PC ? 'Na tym komputerze' : 'Na tym telefonie', () => { if (ZD.playing) ZD.play(false); ZD.leave('biore'); go(); })));
+    act(PC ? 'laptop' : 'phone', (PC ? 'Na tym komputerze' : 'Na tym telefonie') + ' (tam gra dalej)', () => { odlacz(true); go(); })));
 }
+// ---- „Synchronizuj” i „Odłącz” (30.12.2026: „jeśli będę jechał autem i chciał posłuchać muzyki w telefonie, gdy żona będzie chciała w domu”)
+// Odłączone urządzenie (S.settings.osobno) nikogo nie śledzi, nikt nie śledzi jego, a tamto gra dalej bez przerwy.
+let odlaczam = false;
+async function odlacz(cicho) {
+  const gdzie = ZD.on ? ZD.tv || ZD.name : TV.on ? TV.name : '';
+  S.settings.osobno = true; saveSettings();
+  if (RZ.on) RZ.leave();
+  else if (ZD.on) {
+    const id = curId, t = ZD.time;
+    ZD.leave('biore'); if (id && cicho !== true) await playAt(S.qi, { autoplay: false, at: t }); else if (!id) renderAll();
+  } else if (CAST.on) { odlaczam = true; CAST.odlacz(); }
+  setLost(null); ZD.toggleSetting(); renderSync();
+  toast(gdzie ? 'Odłączono. ' + (PC ? 'Ten komputer' : 'Ten telefon') + ' gra osobno, a ' + gdzie + ' gra dalej.' : (PC ? 'Ten komputer' : 'Ten telefon') + ' gra teraz osobno.');
+}
+let syncTrwa = false;
+async function synchronizuj() {
+  if (syncTrwa) return;
+  if (!navigator.onLine) return toast('Do synchronizacji potrzebny jest internet.');
+  if (S.settings.osobno || S.settings.zdalnie === false) { S.settings.osobno = false; S.settings.zdalnie = true; saveSettings(); }
+  syncTrwa = true; renderSync();
+  const x = await ZD.szukaj().catch((e) => { console.warn('synchronizacja', e); return null; });
+  syncTrwa = false;
+  if (x && !CAST.on && !RZ.on) { if (!audio.paused) audio.pause(); if (!ZD.on) ZD.wejdz(x); return renderSync(); }
+  renderSync();
+  if (TV.on) return;
+  sheet('Nic innego teraz nie gra', h('div', { class: 'prompt' },
+    h('p', {}, 'Nie słyszę żadnego innego urządzenia z Muzyką. Gdy tylko coś zagra, pojawi się tutaj samo.'),
+    h('p', {}, 'Telewizor gra, a tu go nie ma? Połącz się z nim raz w domowym Wi-Fi. Potem sam będzie mówił, co gra.'),
+    h('div', { class: 'row-btns end' }, h('button', { class: 'pill ghost sm', onclick: () => closeSheet() }, 'Zamknij'), h('button', { class: 'pill sm', onclick: () => { closeSheet(); setTimeout(openTV, 60); } }, ic('tv', 18), 'Połącz z telewizorem'))));
+}
+// Pasek nad odtwarzaczem w telefonie, przycisk na laptopie i w pełnym ekranie.
+function renderSync() {
+  const el = $('#sync'); if (!el || EK) return;
+  const on = TV.on, obok = !on && !S.settings.osobno ? (ZD.others()[0] || {}).m : null, gra = obok && obok.s.play ? obok : null;
+  const t = gra ? (S.tracks.get(gra.s.id) || {}).title : '', nazwa = gra ? gra.s.tv || gra.n : '';
+  const key = [on, on && tvLabel(), S.settings.osobno, t, nazwa, syncTrwa, !!lost, !!curId].join('|');
+  if (key !== renderSync.k) {
+    renderSync.k = key;
+    const widac = !lost && !!curId && (on || S.settings.osobno || !!gra || syncTrwa);
+    el.hidden = !widac; document.body.classList.toggle('z-sync', widac);
+    el.classList.toggle('on', on);
+    el.replaceChildren(ic(on ? 'sync' : 'syncOff', 18), h('span', {}, on ? tvLabel() : syncTrwa ? 'Szukam, co gra…' : S.settings.osobno ? (PC ? 'Ten komputer gra osobno' : 'Ten telefon gra osobno') : [h('b', {}, nazwa), ' gra: ' + (t || 'inny utwór')]),
+      h('button', { class: 'pill sm' + (on ? ' ghost' : ''), disabled: syncTrwa, onclick: on ? () => odlacz() : synchronizuj }, on ? 'Odłącz' : 'Synchronizuj'));
+  }
+  for (const b of $$('.js-sync')) { b.classList.toggle('acc', on); b.disabled = syncTrwa; const x = on ? 'Odłącz, graj osobno' : 'Synchronizuj z innym urządzeniem'; b.title = x; b.setAttribute('aria-label', x); b.replaceChildren(ic(on ? 'sync' : 'syncOff', 20), h('span', {}, on ? 'Odłącz' : syncTrwa ? 'Szukam…' : 'Synchronizuj')); }
+}
+const syncKlik = (e) => { e.stopPropagation(); if (TV.on) odlacz(); else synchronizuj(); };
 // Ruch gościa wykonany u gospodarza.
 function runFor(m, c) {
   const has = (id) => typeof id === 'string' && S.tracks.has(id);
@@ -517,6 +570,7 @@ function renderLost() {
 }
 // Po otwarciu aplikacji: Chrome próbuje wrócić sam; gdy się nie uda, pokazujemy pasek.
 async function tvReturn() {
+  if (S.settings.osobno) { tvNote(null); return void setTimeout(() => { if (S.priv) TV.boot(); }, 2500); }      // gra osobno: telewizora sam nie szuka
   let x = null;
   try { x = JSON.parse(localStorage.getItem('mzk.tv') || 'null'); } catch {}
   if (!x || Date.now() - x.at > LOST_MAX || !S.queue.length || !whereNow(x)) { tvNote(null); return void setTimeout(() => { if (S.priv) TV.boot(); }, 2500); }
@@ -1536,6 +1590,7 @@ function setupMediaSession() {
 
 // ---------------------------------------------------------------- powłoka aplikacji
 function showApp() {
+  renderSync.k = '';
   root.replaceChildren(
     h('div', { class: 'shell' },
       h('aside', { class: 'side' },
@@ -1558,6 +1613,7 @@ function showApp() {
     LY.el,
     h('div', { class: 'sheet-wrap', id: 'sheet', hidden: true }),
     h('div', { class: 'tvlost', id: 'tvlost', role: 'status', hidden: true }),
+    h('div', { class: 'sync', id: 'sync', role: 'status', hidden: true }),
     h('div', { class: 'toasts', id: 'toasts', 'aria-live': 'polite' }),
     h('input', { type: 'file', id: 'file', hidden: true, multiple: true, accept: 'audio/*,video/mp4,.mp3,.m4a,.mp4,.aac,.wav,.ogg,.opus,.flac', onchange: (e) => { importFiles([...e.target.files]); e.target.value = ''; } }));
   if (S.canVolume) { audio.volume = S.settings.volume; }
@@ -1941,7 +1997,7 @@ function viewSettings() {
         h('button', { class: 'pill ghost sm', onclick: () => { queueDownloads(); toast('Sprawdzam, czy wszystko jest pobrane…'); } }, 'Pobierz brakujące'),
         h('button', { class: 'pill ghost sm', onclick: clearDownloads }, 'Usuń pobrane z tego urządzenia'))),
     section('Fale muzyczne',
-      toggleRow('Pokazuj fale na dole odtwarzacza', 'Złota fala to główna melodia, struny to gitara.', S.settings.fale !== false, (v) => { S.settings.fale = v; saveSettings(); faDla = '-'; })),
+      toggleRow('Pokazuj fale na dole odtwarzacza', 'Złota linia pokazuje główną melodię.', S.settings.fale !== false, (v) => { S.settings.fale = v; saveSettings(); faDla = '-'; })),
     appWin() ? section('Pasek zadań',
       toggleRow('Przesuwaj tytuł piosenki', 'Napis na pasku idzie w lewo, gdy muzyka gra.', S.settings.titleMove !== false, (v) => { S.settings.titleMove = v; saveSettings(); renderTitle(isPlaying()); })) : null,
     section('Kolor akcentu',
@@ -2000,6 +2056,7 @@ function buildBar() {
       h('div', { class: 'seekrow' }, h('span', { class: 'time js-cur' }, '0:00'), seekRange(), h('span', { class: 'time js-dur' }, '0:00'))),
     h('div', { class: 'extra' },
       h('button', { class: 'iconbtn js-lyr', 'aria-label': 'Tekst piosenki', title: 'Tekst', hidden: true, onclick: (e) => { e.stopPropagation(); LY.open(); } }, ic('mic', 20)),
+      h('button', { class: 'syncbtn js-sync', onclick: syncKlik }),
       h('button', { class: 'iconbtn js-tv' , onclick: (e) => { e.stopPropagation(); openTV(); } }),
       h('button', { class: 'iconbtn q-btn', 'aria-label': 'Kolejka', title: 'Kolejka', onclick: openQueue }, ic('queue', 20)),
       S.canVolume ? volumeCtl() : h('span', { class: 'muted small' }, ''),
@@ -2139,7 +2196,7 @@ function renderPlayState() {
     // odśwież ikonki szybkich kafelków
   }
 }
-// ---------------------------------------------------------------- fale muzyczne (fale.js): złota = melodia, struny = gitara
+// ---------------------------------------------------------------- fale muzyczne (fale.js): złota linia = główna melodia
 // Dane są policzone wcześniej (data/t/<id>.f), więc fale idą równo z muzyką także wtedy, gdy gra telewizor.
 const FL = {
   mem: new Map(), trwa: false,
@@ -2235,7 +2292,8 @@ function renderFull() {
       S.canVolume ? volumeCtl('wide') : h('span', { class: 'muted small' }, 'Głośność: przyciski telefonu'),
       h('button', { class: 'tvbtn js-tv big-ic', onclick: openTV }),
       words ? h('button', { class: 'iconbtn', 'aria-label': 'Tekst piosenki', onclick: () => LY.open() }, ic('mic', 24)) : null,
-      h('button', { class: 'iconbtn', 'aria-label': 'Kolejka', onclick: openQueue }, ic('queue', 24)))), words || '');
+      h('button', { class: 'iconbtn', 'aria-label': 'Kolejka', onclick: openQueue }, ic('queue', 24))),
+    h('button', { class: 'syncbtn full-sync js-sync', onclick: syncKlik })), words || '');
   renderPlayState();
   renderVolume();
   renderTV();
@@ -2256,6 +2314,7 @@ function renderTV() {
   }
   const sub = $('.np-sub'), m = S.tracks.get(curId);
   if (sub && m) { sub.textContent = TV.on ? tvLabel() : subOf(m); sub.classList.toggle('acc', TV.on); }
+  renderSync();
 }
 async function openTV() {
   if (RZ.on) return razemSheet();
@@ -2300,12 +2359,13 @@ function tvSheet() {
   tvInfo().then((t) => { info.textContent = t; });
   sheet('Gra na: ' + TV.name, h('div', { class: 'acts' },
     TV.canVolume ? h('div', { class: 'tv-vol' }, volumeCtl('wide')) : null,
-    act('phone', 'Graj znowu na tym urządzeniu', () => TV.stop()),
+    act('sync', 'Odłącz (telewizor gra dalej)', () => odlacz()),
+    act('phone', 'Przenieś muzykę tutaj (telewizor milknie)', () => TV.stop()),
     PROG ? act('tv', 'Zmień telewizor', () => { TV.stop(); progTv({ t: 'zapomnij' }); }) : null,
     TV.own ? act('tv', 'Pokaż Muzykę na telewizorze', () => { TV.send({ t: 'przywolaj' }); closeSheet(); }) : null,
     TV.own && TV.saved && TV.saved[1] ? h('p', { class: 'sheet-note' }, TV.saved[0] >= TV.saved[1] ? 'Cała muzyka jest zapisana na telewizorze.' : 'Na telewizorze zapisano ' + TV.saved[0] + ' z ' + TV.saved[1] + ' utworów. Reszta pobiera się sama w czasie grania.') : null,
     TV.own ? toggleRow('Tryb nocny na telewizorze', 'Czarny ekran, widać tylko tekst piosenki.', TV.night, (v) => { TV.night = v; TV.send({ t: 'noc', on: v }); }) : null,
-    TV.own && TV.waves != null ? toggleRow('Fale na telewizorze', 'Złota fala to melodia, struny to gitara.', TV.waves, (v) => { TV.waves = v; TV.send({ t: 'fale', on: v }); }) : null,
+    TV.own && TV.waves != null ? toggleRow('Fale na telewizorze', 'Złota linia pokazuje główną melodię.', TV.waves, (v) => { TV.waves = v; TV.send({ t: 'fale', on: v }); }) : null,
     S.films[curId] && !TV.own ? toggleRow('Teksty na telewizorze', 'Na ekranie widać słowa piosenki.', S.settings.tvWords !== false, (v) => {
       S.settings.tvWords = v; saveSettings();
       if (TV.on && TV.hasMedia()) TV.load({ at: lyTime(), autoplay: TV.playing });

@@ -3,7 +3,8 @@
 // Nazwa pokoju wynika z klucza biblioteki, a wiadomości są nim zaszyfrowane, więc serwer nie wie ani kto, ani co gra. Niczego nie zapisuje.
 import { DurableObject } from 'cloudflare:workers';
 
-const OK = (o) => !o || o === 'https://muzyka.fbcontrol.pl' || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+// Telewizor nie jest stroną z internetu, więc przedstawia się inaczej („null”, „file://”).
+const OK = (o) => !o || !/^https?:/.test(o) || o === 'https://muzyka.fbcontrol.pl' || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 const MAX = 65536, LUDZI = 24;
 
 export default {

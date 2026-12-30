@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '2.5';
+  const WER = '2.6';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -295,13 +295,16 @@
     };
     s.onclose = s.onerror = () => { if (ws !== s) return; ws = null; me = ''; setTimeout(connect, back); back = Math.min(10000, back * 2); };
   }
+  const zostaw = {};
   function order(d, from) {
     if (d.t === 'czesc' || d.t === 'stan') return send(hello(), from);
     if (d.t === 'puls') return send({ t: 'puls' }, from);
+    if (d.t === 'lacznik') return X.ustaw(d);
+    if (d.t === 'zostaw') { zostaw[from] = Date.now(); return; }      // „Odłącz”: ten telefon zaraz się rozłączy, a muzyka tutaj gra dalej
     if (d.t === 'noc') return night(!!d.on);
     if (d.t === 'fale') { F.nie = !d.on; mem.put('bezFal', F.nie); F.id = null; return send(hello()); }
     if (d.t === 'diag') {
-      const w = (e) => send({ t: 'diag', siec: SIEC, wer: WER, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, konce: Z.konce || 0, robi: Z.robi, urls: Z.urls.size, fale: { jest: !!F.dane, lib: !!window.Fale, ms: F.ms && +F.ms.toFixed(1), kl: F.kl, fps: KL.fps, spoz: KL.spoz, skok: Math.round(CG.skok), lekko: !!(F.rys && F.rys.lekko), blad: F.blad, z: lib ? lib.t.filter((x) => x.f).length : 0 }, miejsce: e && [e.usage, e.quota] }, from);
+      const w = (e) => send({ t: 'diag', siec: SIEC, wer: WER, lacznik: { jest: !!X.k, st: X.ws ? X.ws.readyState : -1, blad: X.blad, skad: String(location.origin) }, skad: window.__skad, ua: navigator.userAgent, czasy, ok: Z.ok, baza: !!Z.db, jest: Z.have.size, pelno: Z.pelno, blad: Z.blad, konce: Z.konce || 0, robi: Z.robi, urls: Z.urls.size, fale: { jest: !!F.dane, lib: !!window.Fale, ms: F.ms && +F.ms.toFixed(1), kl: F.kl, fps: KL.fps, spoz: KL.spoz, skok: Math.round(CG.skok), lekko: !!(F.rys && F.rys.lekko), blad: F.blad, z: lib ? lib.t.filter((x) => x.f).length : 0 }, miejsce: e && [e.usage, e.quota] }, from);
       return navigator.storage && navigator.storage.estimate ? void navigator.storage.estimate().then(w, () => w()) : w();
     }
     if (d.t === 'odswiez') { mem.put('wroc', { t: pos(), gra: PL.state === 'PLAYING' || PL.state === 'BUFFERING', noc, at: Date.now() }); return location.reload(); }   // nowa wersja ekranu bez zamykania Muzyki
@@ -309,6 +312,7 @@
       if (T && T.tvaudiocontrol) tv(() => { if (d.level != null) T.tvaudiocontrol.setVolume(Math.round(d.level * 100)); if (d.muted != null) T.tvaudiocontrol.setMute(!!d.muted); });
       readVol(); return state();
     }
+    if (d.t === 'stop' && Date.now() - (zostaw[from] || 0) < 15000) { delete zostaw[from]; return send({ t: 'koniec', user: true, r: 'odłączono' }, from); }
     if (d.t === 'stop') { au.pause(); au.removeAttribute('src'); au.load(); PL.q = []; PL.i = -1; PL.state = 'IDLE'; send({ t: 'koniec', user: true, r: 'zatrzymano' }); awake(false); show('home'); return changed(true); }
     if (d.t === 'bib') {
       if (d.nr === 0) parts = { v: d.v, a: [] };
@@ -540,6 +544,7 @@
     marks(); focus(); tick();
     send({ t: 'media', s: media(full) });
     if (full) remember();
+    X.zmiana();
   }
   let spinT = 0;
 
@@ -580,23 +585,94 @@
     const S = new Uint8Array(256); let p = 1, q = 1;
     do { p = (p ^ (p << 1) ^ (p & 128 ? 27 : 0)) & 255; q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255; if (q & 128) q ^= 9; S[p] = (q ^ (q << 1 | q >> 7) ^ (q << 2 | q >> 6) ^ (q << 3 | q >> 5) ^ (q << 4 | q >> 4) ^ 99) & 255; } while (p !== 1);
     S[0] = 99; const x2 = (a) => ((a << 1) ^ (a & 128 ? 27 : 0)) & 255;
-    return (key, iv, ct) => {
+    const rozwin = (key) => {
       const w = new Uint8Array(240); w.set(key); let rc = 1;
       for (let i = 32; i < 240; i += 4) { let t = [w[i - 4], w[i - 3], w[i - 2], w[i - 1]]; if (i % 32 === 0) { t = [S[t[1]] ^ rc, S[t[2]], S[t[3]], S[t[0]]]; rc = x2(rc); } else if (i % 32 === 16) t = t.map((v) => S[v]); for (let k = 0; k < 4; k++) w[i + k] = w[i - 32 + k] ^ t[k]; }
-      const out = new Uint8Array(ct.length), s = new Uint8Array(16), t = new Uint8Array(16);
+      return w;
+    };
+    const t = new Uint8Array(16);
+    const blok = (w, s) => {   // szyfruje 16 bajtów w miejscu
+      for (let k = 0; k < 16; k++) s[k] ^= w[k];
+      for (let r = 1; r < 15; r++) {
+        for (let k = 0; k < 16; k++) t[k] = S[s[(k + 4 * (k % 4)) % 16]];
+        for (let k = 0; k < 16; k += 4) { const a = t[k], d = t[k + 1], e = t[k + 2], f = t[k + 3], m = a ^ d ^ e ^ f; if (r < 14) { s[k] = a ^ m ^ x2(a ^ d); s[k + 1] = d ^ m ^ x2(d ^ e); s[k + 2] = e ^ m ^ x2(e ^ f); s[k + 3] = f ^ m ^ x2(f ^ a); } else { s[k] = a; s[k + 1] = d; s[k + 2] = e; s[k + 3] = f; } }
+        for (let k = 0; k < 16; k++) s[k] ^= w[r * 16 + k];
+      }
+      return s;
+    };
+    const ctr = (key, iv, ct, w) => {
+      w = w || rozwin(key); const out = new Uint8Array(ct.length), s = new Uint8Array(16);
       for (let b = 0, c = 2; b < ct.length; b += 16, c++) {
-        s.set(iv); s[12] = c >>> 24; s[13] = c >>> 16; s[14] = c >>> 8; s[15] = c; for (let k = 0; k < 16; k++) s[k] ^= w[k];
-        for (let r = 1; r < 15; r++) {
-          for (let k = 0; k < 16; k++) t[k] = S[s[(k + 4 * (k % 4)) % 16]];
-          for (let k = 0; k < 16; k += 4) { const a = t[k], d = t[k + 1], e = t[k + 2], f = t[k + 3], m = a ^ d ^ e ^ f; if (r < 14) { s[k] = a ^ m ^ x2(a ^ d); s[k + 1] = d ^ m ^ x2(d ^ e); s[k + 2] = e ^ m ^ x2(e ^ f); s[k + 3] = f ^ m ^ x2(f ^ a); } else { s[k] = a; s[k + 1] = d; s[k + 2] = e; s[k + 3] = f; } }
-          for (let k = 0; k < 16; k++) s[k] ^= w[r * 16 + k];
-        }
+        s.set(iv); s[12] = c >>> 24; s[13] = c >>> 16; s[14] = c >>> 8; s[15] = c; blok(w, s);
         for (let k = 0; k < 16 && b + k < ct.length; k++) out[b + k] = ct[b + k] ^ s[k];
       }
       return out;
     };
+    ctr.rozwin = rozwin; ctr.blok = blok;
+    return ctr;
   })();
   const zB64 = (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  // Pełny AES-GCM (z podpisem) do krótkich wiadomości łącznika
+  const gcm = (key) => {
+    const w = aes.rozwin(key), H = new DataView(aes.blok(w, new Uint8Array(16)).buffer), h0 = H.getUint32(0), h1 = H.getUint32(4), h2 = H.getUint32(8), h3 = H.getUint32(12);
+    const podpis = (iv, ct) => {
+      const n = Math.ceil(ct.length / 16) * 16, u = new Uint8Array(n + 16), d = new DataView(u.buffer); u.set(ct); d.setUint32(n + 8, Math.floor(ct.length / 536870912)); d.setUint32(n + 12, (ct.length * 8) >>> 0);
+      let a = 0, b = 0, c = 0, e = 0;
+      for (let q = 0; q < u.length; q += 16) {
+        const x = [a ^ d.getUint32(q), b ^ d.getUint32(q + 4), c ^ d.getUint32(q + 8), e ^ d.getUint32(q + 12)]; let v0 = h0, v1 = h1, v2 = h2, v3 = h3; a = b = c = e = 0;
+        for (let i = 0; i < 128; i++) {
+          if (x[i >> 5] >>> (31 - (i & 31)) & 1) { a ^= v0; b ^= v1; c ^= v2; e ^= v3; }
+          const l = v3 & 1; v3 = v3 >>> 1 | v2 << 31; v2 = v2 >>> 1 | v1 << 31; v1 = v1 >>> 1 | v0 << 31; v0 = v0 >>> 1 ^ (l ? 0xe1000000 : 0);
+        }
+      }
+      const s = new Uint8Array(16); s.set(iv); s[15] = 1; aes.blok(w, s); const o = new DataView(new ArrayBuffer(16)); [a, b, c, e].forEach((y, i) => o.setUint32(i * 4, y >>> 0)); const z = new Uint8Array(o.buffer); for (let i = 0; i < 16; i++) z[i] ^= s[i]; return z;
+    };
+    return {
+      zamknij(txt) { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = aes(null, iv, new TextEncoder().encode(txt), w), z = podpis(iv, ct), o = new Uint8Array(28 + ct.length); o.set(iv); o.set(ct, 12); o.set(z, 12 + ct.length); return o; },
+      otworz(u) { const iv = u.subarray(0, 12), ct = u.subarray(12, u.length - 16), z = podpis(iv, ct); let zle = 0; for (let i = 0; i < 16; i++) zle |= z[i] ^ u[u.length - 16 + i]; return zle ? null : new TextDecoder().decode(aes(null, iv, ct, w)); },
+    };
+  };
+  const doB64 = (u) => { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+
+  // ---------------------------------------------------------------- łącznik: telewizor sam mówi telefonowi i laptopowi, co gra (30.12.2026)
+  // Wcześniej wiedziało to tylko urządzenie połączone z nim w domowej sieci; gdy się rozłączyło, telefon pokazywał co innego niż telewizor.
+  // Adres pokoju i klucz przysyła raz telefon albo laptop ({t:'lacznik'}); zasady wiadomości są w zdalnie.js.
+  const X = { ws: null, k: null, sz: null, me: 'tv' + doB64(crypto.getRandomValues(new Uint8Array(9))) + '.' + doB64(crypto.getRandomValues(new Uint8Array(6))), znak: doB64(crypto.getRandomValues(new Uint8Array(9))), nr: new Set(), prob: 0, t: 0, ping: 0, pong: 0, gral: 0, sig: '', czas: 0, kiedy: 0, zm: 0, blad: '' };
+  X.ustaw = (z) => { if (!z || !/^[\w-]{43}$/.test(z.r || '') || !/^[\w-]{43}$/.test(z.k || '')) return; if (X.k && X.k.r === z.r && X.k.k === z.k) return X.start(); X.k = { r: z.r, k: z.k }; mem.put('lacznik', X.k); X.sz = gcm(zB64(z.k)); X.koniec(); X.start(); };
+  X.mow = (o) => { if (!X.sz || !X.ws || X.ws.readyState !== 1) return; o.i = X.me; o.n = 'Telewizor'; const t = doB64(X.sz.zamknij(JSON.stringify(o))); if (t.length < 60000) X.ws.send(t); };
+  X.start = () => {
+    clearTimeout(X.t); X.t = 0; if (!X.k || X.ws || document.hidden) return; if (!X.sz) X.sz = gcm(zB64(X.k.k));
+    let s; try { s = X.ws = new WebSocket((window.__LACZNIK || 'wss://muzyka-lacznik.jarzynskimaciej.workers.dev/p/') + X.k.r); } catch (e) { X.blad = String(e); X.t = setTimeout(X.start, 30000); return; }
+    X.ping = 0; X.pong = Date.now();
+    s.onopen = () => { X.prob = 0; X.pong = Date.now(); X.sig = ''; X.powiedz(); };
+    s.onmessage = (e) => { X.pong = Date.now(); if (e.data === '!') { X.ping = 0; return; } if (e.data === '-') return; try { X.odbierz(e.data); } catch (x) { X.blad = String(x); } };
+    s.onclose = s.onerror = () => { if (X.ws !== s) return; X.ws = null; clearTimeout(X.t); X.t = setTimeout(X.start, Math.min(60000, 1000 << X.prob++)); };
+  };
+  X.koniec = () => { const s = X.ws; X.ws = null; if (s) { s.onclose = s.onerror = s.onmessage = null; s.close(); } };
+  const REP = { REPEAT_OFF: 'off', REPEAT_ALL: 'all', REPEAT_SINGLE: 'one' };
+  X.stan = () => { const c = cur(); if (!c || !c.i) return null; const q = PL.q.filter((x) => x.i); return { q: q.map((x) => x.i), o: 0, qi: q.indexOf(c), ctx: PL.key && PL.key !== 'all' && PL.key !== 'queue' ? { type: 'pl', id: PL.key, name: PL.name } : { type: 'all', name: PL.name || 'Wszystkie utwory' }, sh: PL.mix, rep: REP[PL.rep] || 'all', id: c.i, play: PL.state === 'PLAYING' || PL.state === 'BUFFERING', time: pos(), dur: dur(), tv: null, kind: 'tv' }; };
+  X.zmiana = () => { if (PL.state === 'PLAYING' || PL.state === 'BUFFERING') X.gral = Date.now(); if (X.k && !X.zm) X.zm = setTimeout(X.powiedz, 120); };
+  X.powiedz = (na) => {
+    clearTimeout(X.zm); X.zm = 0; const s = X.stan(); if (!s || !(s.play || na === 'pytanie' || Date.now() - X.gral < 3 * 3600e3)) return;
+    const g = [s.id, s.play, s.qi, s.sh, s.rep, s.q.join()].join('|'), mial = X.czas + (s.play ? (Date.now() - X.kiedy) / 1000 : 0); if (!na && g === X.sig && Math.abs(mial - s.time) < 1.2) return;
+    X.sig = g; X.czas = s.time; X.kiedy = Date.now(); X.mow({ t: 'stan', s: s, k: X.znak });
+  };
+  X.odbierz = (d) => {
+    const txt = X.sz.otworz(zB64(d)); if (!txt) return; const m = JSON.parse(txt); if (!m || m.i === X.me) return;
+    if (m.t === 'hej') return X.powiedz(true); if (m.t === 'slucham' && m.do === X.me) return X.powiedz('pytanie');
+    if (m.t !== 'zrob' || m.do !== X.me || m.k !== X.znak || X.nr.has(m.nr)) return;
+    X.nr.add(m.nr); setTimeout(() => X.powiedz(true), 250); setTimeout(() => X.powiedz(), 1500);
+    if (m.c === 'graj') toggle(!!m.v); else if (m.c === 'przewin') seek(Number(m.v) || 0);
+    else if (m.c === 'skocz') { const i = PL.q[m.qi] && PL.q[m.qi].i === m.id ? m.qi : PL.q.findIndex((x) => x.i === m.id); if (i >= 0) { PL.i = i; load(0, true); show('now'); } }
+    else if (m.c === 'lista' || m.c === 'kolejka') {
+      const c = cur(), q = (m.q || []).map((id, i) => (m.c === 'kolejka' && i === m.qi && c && c.i === id ? c : mk(id))), x = q[m.qi]; if (!x || (m.c === 'kolejka' && x !== c)) return;
+      PL.q = q.filter(Boolean); PL.i = PL.q.indexOf(x); PL.mix = !!m.sh; for (const k in REP) if (REP[k] === m.rep) PL.rep = k;
+      if (m.c === 'kolejka') return changed(true);
+      PL.sesja++; bad = 0; PL.name = (m.ctx && String(m.ctx.name || '').slice(0, 80)) || ''; PL.key = m.ctx && m.ctx.type === 'pl' ? String(m.ctx.id) : m.ctx && m.ctx.type === 'all' ? 'all' : ''; load(Number(m.at) || 0, m.autoplay !== false); hideAsk(); show('now');
+    }
+  };
+  setInterval(() => { const t = Date.now(), s = X.ws; if (!s) return; if (X.ping && t - X.ping > 7000) { X.koniec(); X.start(); } else if (!X.ping && s.readyState === 1 && t - X.pong > 25000) { X.ping = t; s.send('?'); } else if (s.readyState === 0 && t - X.pong > 20000) { X.koniec(); X.t = setTimeout(X.start, 15000); } }, 1000);
+
   function faleDla(id) {
     F.id = id; F.dane = null; cls(now, 'zfala', false);
     const x = byId.get(id); if (F.nie || !x || !x.f || !window.FalaTv) return;
@@ -623,7 +699,7 @@
     if (F.id !== c.i) faleDla(c.i);
     if (!F.dane) return;
     const gra = PL.state === 'PLAYING' && !want, st = noc ? 'noc' : now.classList.contains('slowa') ? 'slowa' : 'dzien';
-    if (F.st !== st) { F.st = st; F.rys.noc = noc; F.rys.mel = noc ? '255,190,120' : '232,190,96'; F.rys.str = noc ? '255,214,170' : '160,212,240'; F.rys.rozmiar(noc ? 1400 : 1920, noc ? 230 : st === 'slowa' ? 220 : 330); F.g = null; }
+    if (F.st !== st) { F.st = st; F.rys.noc = noc; F.rys.mel = noc ? '255,190,120' : '232,190,96'; F.rys.rozmiar(noc ? 1400 : 1920, noc ? 230 : st === 'slowa' ? 220 : 330); F.g = null; }
     const t = gladko(ts); if (!gra && F.g === false && Math.abs(t - F.t) < .02) return; F.g = gra; F.t = t;
     const a = performance.now(); F.rys.klatka(gra ? t : pos(), gra); F.ms = F.ms * .95 + (performance.now() - a) * .05; F.kl++;
   }
@@ -744,8 +820,8 @@
   // Przejście na inną aplikację lub HDMI: telewizor i tak wstrzymuje aplikację, więc zatrzymujemy grzecznie i po powrocie gramy dalej.
   let paused = false;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { if (PL.state === 'PLAYING' || PL.state === 'BUFFERING') { paused = true; toggle(false); } }
-    else { if (paused) { paused = false; toggle(true); } if (!ws || ws.readyState > 1) connect(); else send(hello()); }
+    if (document.hidden) { if (PL.state === 'PLAYING' || PL.state === 'BUFFERING') { paused = true; toggle(false); } X.koniec(); }
+    else { if (paused) { paused = false; toggle(true); } if (!ws || ws.readyState > 1) connect(); else send(hello()); X.start(); }
   });
 
   // ---------------------------------------------------------------- start
@@ -756,6 +832,8 @@
   const st = document.getElementById('start'); if (st) st.remove();
   render(true); if (cur()) changed(false);
   const wr = mem.get('wroc'); if (wr) { mem.put('wroc', null); if (cur() && Date.now() - wr.at < 60000) { const dalej = () => { load(wr.t, wr.gra); show('now'); if (wr.noc) night(true); }; Promise.race([zPamieci, new Promise((ok) => setTimeout(ok, 700))]).then(dalej); } }
-  connect();
-  window.__fbc = { WER, PL, F, key, order, hello, get view() { return view; }, get zone() { return zone; }, get lib() { return lib; } };
+  connect(); X.k = mem.get('lacznik'); X.start();
+  // Nowy ekran sam się wczytuje, gdy nic nie gra (dawniej dopiero po zamknięciu Muzyki na telewizorze).
+  setInterval(() => { if (PL.state === 'PLAYING' || PL.state === 'BUFFERING' || Date.now() - lastKey < 600000) return; const x = new XMLHttpRequest(); x.open('GET', (window.__BAZA || 'https://muzyka.fbcontrol.pl/tv/samsung/') + 'aplikacja.js?t=' + Date.now()); x.onload = () => { const m = x.status === 200 && x.responseText.match(/const WER = '([\d.]+)'/); if (m && parseFloat(m[1]) > parseFloat(WER) && PL.state !== 'PLAYING') { mem.put('wroc', { t: pos(), gra: false, noc, at: Date.now() }); location.reload(); } }; x.send(); }, 1800000);
+  window.__fbc = { WER, PL, F, X, gcm, aes, key, order, hello, get view() { return view; }, get zone() { return zone; }, get lib() { return lib; } };
 })();

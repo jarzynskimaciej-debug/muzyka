@@ -3,7 +3,7 @@
 // Urządzenia spotykają się na serwerze (lacznik/worker.js). Nazwa pokoju i szyfr wynikają z klucza biblioteki, więc serwer widzi tylko
 // zaszyfrowane napisy, a wejść może tylko ktoś z tym samym hasłem. Muzyka tędy nie idzie, tylko „co gra” i naciśnięcia przycisków.
 // Dla app.js drugie urządzenie wygląda jak telewizor: ten sam zestaw pól i funkcji co w tv.js i razem.js.
-import * as K from './crypto.js?v=1.9.2';
+import * as K from './crypto.js?v=1.9.3';
 
 const te = new TextEncoder(), td = new TextDecoder();
 const SERWER = 'wss://muzyka-lacznik.jarzynskimaciej.workers.dev/p/';
@@ -11,7 +11,7 @@ const CISZA = 5000, KONIEC = 14000;      // tyle bez odpowiedzi: „Szukam”, a
 const PAMIEC = 30 * 60e3;                // tyle po pauzie urządzenie jeszcze odpowiada, że grało
 
 // app: { key() → bajty, dev, name(), person() → imię albo '', now() → { q, o, qi, ctx, sh, rep, id, play, time, dur, tv }, busy() → gram sam, on() → włączone, hidden(dev),
-//        onJoin(host), onLeave(host, powód), onState(s), onChange(), onTime(), run(polecenie, kto), onAlien(dev) }
+//        onJoin(host), onLeave(host, powód), onState(s), onChange(), onTime(), run(polecenie, kto), onAlien(dev), onNear() }
 export function createZdalnie(app, serwer = SERWER) {
   const zd = {
     host: null, visible: true,
@@ -19,6 +19,7 @@ export function createZdalnie(app, serwer = SERWER) {
     get time() { return zd.now(); }, get at() { return Date.now(); },
   };
   const me = app.dev + '.' + K.toB64u(K.rand(6)), token = K.toB64u(K.rand(9)), done = new Set();
+  const near = new Map();              // kto teraz co gra: i → { m, at }
   let ws = null, keys = null, tries = 0, retry = 0, pingAt = 0, pongAt = 0, hiddenAt = 0;
   let active = 0, wasPlaying = false, sent = '', sentTime = 0, sentAt = 0, telling = 0;      // jako grający
   let asked = 0, heard = 0, polled = 0;                                                       // jako pilot
@@ -28,8 +29,10 @@ export function createZdalnie(app, serwer = SERWER) {
     if (keys) return keys;
     const raw = await app.key(); if (!raw) return null;
     const sub = (t) => K.sha256(K.concat(te.encode(t + '|'), raw));
-    return (keys = { room: K.toB64u(await sub('pokoj')), aes: await crypto.subtle.importKey('raw', await sub('tresc'), 'AES-GCM', false, ['encrypt', 'decrypt']) });
+    const room = K.toB64u(await sub('pokoj')), k = await sub('tresc');
+    return (keys = { room, tv: { r: room, k: K.toB64u(k) }, aes: await crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt', 'decrypt']) });
   }
+  zd.forTv = async () => (await secrets() || {}).tv || null;      // własna aplikacja na telewizorze też wchodzi do pokoju i sama mówi, co gra
   let out = Promise.resolve(), inn = Promise.resolve();
   const say = (o) => { out = out.then(async () => {
     if (!ws || ws.readyState !== 1 || !keys) return;
@@ -52,12 +55,13 @@ export function createZdalnie(app, serwer = SERWER) {
   }
   function drop(w) {
     if (ws !== w || !w) return;
+    near.clear(); app.onNear();
     ws = null; w.onopen = w.onmessage = w.onclose = w.onerror = null;
     try { w.close(); } catch {}
     clearTimeout(retry); retry = setTimeout(connect, Math.min(30000, 700 * 2 ** tries++));
   }
   // Serwer mówi, że ktoś się rozłączył: gdy to ten, kto gra, nie ma na co czekać.
-  const left = () => { if (zd.on && zd.visible) { ask(); asked = Math.min(asked, Date.now() - KONIEC + 8000); } };
+  const left = () => { clearTimeout(left.t); left.t = setTimeout(() => { near.clear(); say({ t: 'hej' }); setTimeout(app.onNear, 2500); }, 400); if (zd.on && zd.visible) { ask(); asked = Math.min(asked, Date.now() - KONIEC + 8000); } };
   const ping = () => { if (ws && ws.readyState === 1 && !pingAt) { pingAt = Date.now(); ws.send('?'); } };
   zd.start = () => { connect(); };
   zd.setVisible = (v) => {
@@ -69,7 +73,7 @@ export function createZdalnie(app, serwer = SERWER) {
     if (zd.on && !zd.playing && Date.now() - hiddenAt > 600e3) zd.leave('cicho');
     if (ws && ws.readyState === 1) { ping(); say({ t: 'hej' }); if (zd.on) ask(); } else { const w = ws; if (w && w.readyState > 1) drop(w); connect(); }
   };
-  zd.toggleSetting = () => { if (app.on()) connect(); else { say({ t: 'pa' }); zd.leave('cicho'); const w = ws; setTimeout(() => { drop(w); }, 150); } };
+  zd.toggleSetting = () => { if (app.on()) { tries = 0; connect(); } else { say({ t: 'pa' }); zd.leave('cicho'); const w = ws; setTimeout(() => { if (!app.on()) drop(w); }, 150); } };
   zd.reset = () => {      // wylogowanie
     const w = ws; say({ t: 'pa' }); zd.leave('cicho'); clearTimeout(retry); retry = 0; active = 0; wasPlaying = false;
     return out.then(() => { keys = null; if (ws === w) ws = null; if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; w.close(); } }).catch(() => {});
@@ -106,7 +110,7 @@ export function createZdalnie(app, serwer = SERWER) {
     if (m.t === 'hej') tell(true);
     else if (m.t === 'slucham' && m.do === me) { if (!active) active = Date.now(); tell(true); }
     else if (m.t === 'stan') state(m, dev);
-    else if (m.t === 'pa') { if (zd.host && zd.host.i === m.i) zd.leave('koniec'); }
+    else if (m.t === 'pa') { near.delete(m.i); app.onNear(); if (zd.host && zd.host.i === m.i) zd.leave('koniec'); }
     else if (m.t === 'zrob' && m.do === me && m.k === token && !done.has(m.nr) && !zd.on) {
       done.add(m.nr); active = Date.now();
       app.run(m, { name: String(m.n || '') });
@@ -116,11 +120,19 @@ export function createZdalnie(app, serwer = SERWER) {
   function state(m, dev) {
     const s = m.s; if (!s || !Array.isArray(s.q)) return;
     if (!s.o) s.o = s.q;
+    near.set(m.i, { m, at: Date.now() }); app.onNear();
     const same = zd.host && zd.host.i === m.i;
     if (!same) {
-      if (!s.play || app.busy() || (zd.on && zd.playing && !zd.linking)) return;
+      // Telewizor mówi sam za siebie, więc ma pierwszeństwo przed laptopem, który nim tylko steruje.
+      const samTv = zd.on && zd.tv && s.kind === 'tv';
+      if (!s.play || app.busy() || (zd.on && zd.playing && !zd.linking && !samTv)) return;
       if (!zd.on && !zd.visible) return;
+      if (!zd.on && s.tv && [...near.values()].some((x) => x.m.s.kind === 'tv' && x.m.s.play)) return;
     }
+    follow(m, dev);
+  }
+  function follow(m, dev) {
+    const s = m.s, same = zd.host && zd.host.i === m.i;
     heard = Date.now(); asked = 0;
     const name = String(m.n || 'Inne urządzenie').slice(0, 40);
     Object.assign(zd, { on: true, name, tv: s.tv || null, playing: !!s.play, duration: s.dur || 0, loading: false, idle: !s.id, linking: false, base: s.time || 0, baseAt: Date.now() });
@@ -134,10 +146,24 @@ export function createZdalnie(app, serwer = SERWER) {
   const ask = zd.again = () => { if (!zd.host) return; polled = Date.now(); if (!asked) asked = Date.now(); say({ t: 'slucham', do: zd.host.i }); };
   zd.leave = (why = 'sam') => {
     const c = zd.host; if (!c) return;
+    if (why === 'zerwane' || why === 'koniec') near.delete(c.i);
     zd.host = null; asked = 0;
     Object.assign(zd, { on: false, playing: false, loading: false, idle: true, linking: false, name: '', tv: null });
     app.onLeave(c, why);
   };
+  // „Synchronizuj”: kto teraz gra albo niedawno grał. Najpierw grające, telewizor przed resztą, potem najświeższe.
+  zd.others = () => [...near.values()].filter((x) => !app.hidden(x.m.i.split('.')[0])).sort((a, b) => (b.m.s.play - a.m.s.play) || ((b.m.s.kind === 'tv') - (a.m.s.kind === 'tv')) || b.at - a.at);
+  zd.szukaj = async (ms = 4000) => {
+    const od = Date.now(); let pytano = 0; tries = 0; connect();
+    while (Date.now() - od < ms) {
+      if (ws && ws.readyState === 1 && !pytano) { pytano = Date.now(); near.clear(); say({ t: 'hej' }); }
+      if (pytano && Date.now() - pytano > 700 && zd.others().some((x) => x.m.s.play)) break;
+      if (pytano && Date.now() - pytano > 1800 && near.size) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return zd.others()[0] || null;
+  };
+  zd.wejdz = (x) => { const s = x.m.s; if (s.play) s.time = Math.min((s.time || 0) + (Date.now() - x.at) / 1000, s.dur || 1e9); follow(x.m, x.m.i.split('.')[0]); ask(); };
   zd.alien = () => { const c = zd.host; if (!c) return; say({ t: 'obcy', do: c.dev }); app.onAlien(c.dev, true); zd.leave('cicho'); };
   const cmd = (c, o = {}) => { if (zd.host) { say({ t: 'zrob', do: zd.host.i, k: zd.host.k, nr: K.toB64u(K.rand(9)), c, ...o }); if (!asked) asked = Date.now(); } return Promise.resolve(true); };
   const snap = () => { const s = app.now(); return { q: s.q, o: s.o, qi: s.qi, ctx: s.ctx, sh: s.sh, rep: s.rep }; };
