@@ -3,7 +3,7 @@
 // Urządzenia spotykają się na serwerze (lacznik/worker.js). Nazwa pokoju i szyfr wynikają z klucza biblioteki, więc serwer widzi tylko
 // zaszyfrowane napisy, a wejść może tylko ktoś z tym samym hasłem. Muzyka tędy nie idzie, tylko „co gra” i naciśnięcia przycisków.
 // Dla app.js drugie urządzenie wygląda jak telewizor: ten sam zestaw pól i funkcji co w tv.js i razem.js.
-import * as K from './crypto.js?v=1.9.3';
+import * as K from './crypto.js?v=1.9.4';
 
 const te = new TextEncoder(), td = new TextDecoder();
 const SERWER = 'wss://muzyka-lacznik.jarzynskimaciej.workers.dev/p/';

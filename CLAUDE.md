@@ -105,6 +105,7 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 ### „Synchronizuj” i „Odłącz”, telewizor w łączniku (1.9.3, ekran 2.6, 30.12.2026)
 - „Totalny brak synchronizacji teraz mam… Nie mam tego samego na telefonie, co gra na tv”. Sprawdzone na jego telewizorze: grał sam, nikt nie był z nim połączony, więc telefon nie miał skąd wiedzieć. Teraz telewizor sam jest w łączniku (`X` w aplikacja.js, własny AES-GCM, bo Chromium 69 bez `crypto.subtle`) i mówi, co gra; telefon i laptop widzą go i sterują nim przez internet. Klucz pokoju dostaje raz (`{t:'lacznik', r, k}`) od urządzenia połączonego z nim w domowym Wi-Fi i zapamiętuje.
 - „Odłącz” (`odlacz`, `S.settings.osobno`): „jeśli będę jechał autem i chciał posłuchać muzyki w telefonie, gdy żona będzie chciała w domu”. To urządzenie gra osobno, nikogo nie śledzi i jego nikt nie widzi, a telewizor gra dalej: przed `stop` idzie `{t:'zostaw'}` i ekran od 2.6 nie zatrzymuje wtedy muzyki. „Synchronizuj” (`synchronizuj`, `ZD.szukaj`) wraca. Przyciski: pasek nad odtwarzaczem w telefonie (`#sync`), na pasku laptopa i w pełnym ekranie (`.js-sync`).
+- **Od 1.9.4 stary ekran odnawia się sam:** gdy telefon lub laptop połączy się z telewizorem, który ma ekran starszy niż `EKRAN` w tv.js (2.6), wysyła mu bibliotekę z kluczem łącznika (`lib.z`), a potem `odswiez`. Przy następnej dużej zmianie ekranu podbić `EKRAN`.
 - Nowy ekran telewizor wczytuje sam co pół godziny, gdy nic nie gra (od 2.6). Test: `tv/samsung/testy/t_sync.py`.
 
 ## Telewizor (tv.js + tv/worker.js)

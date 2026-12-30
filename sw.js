@@ -1,8 +1,8 @@
 // Odtwarzacz działa bez internetu: ten plik trzyma kopię aplikacji.
 // Muzyki tu nie ma — utwory aplikacja zapisuje sama (zaszyfrowane pliki → pamięć urządzenia).
-const V = 'muzyka-1.9.3';
+const V = 'muzyka-1.9.4';
 const SHELL = [
-  './', 'index.html', 'app.js?v=1.9.3', 'fale.js?v=1.9.3', 'crypto.js?v=1.9.3', 'tv.js?v=1.9.3', 'most.js?v=1.9.3', 'teksty.js?v=1.9.3', 'razem.js?v=1.9.3', 'zdalnie.js?v=1.9.3', 'pobierz.js?v=1.9.3', 'lib/qrcode.js', 'ekran.js?v=1.9.3', 'ekran-kod.js?v=1.9.3', 'ekran.css?v=1.9.3', 'style.css?v=1.9.3', 'manifest.webmanifest',
+  './', 'index.html', 'app.js?v=1.9.4', 'fale.js?v=1.9.4', 'crypto.js?v=1.9.4', 'tv.js?v=1.9.4', 'most.js?v=1.9.4', 'teksty.js?v=1.9.4', 'razem.js?v=1.9.4', 'zdalnie.js?v=1.9.4', 'pobierz.js?v=1.9.4', 'lib/qrcode.js', 'ekran.js?v=1.9.4', 'ekran-kod.js?v=1.9.4', 'ekran.css?v=1.9.4', 'style.css?v=1.9.4', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/fbc.svg', 'icons/muzyka.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   'fonts/figtree-latin-400-normal.woff2', 'fonts/figtree-latin-ext-400-normal.woff2',
   'fonts/figtree-latin-500-normal.woff2', 'fonts/figtree-latin-ext-500-normal.woff2',

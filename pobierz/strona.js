@@ -1,5 +1,5 @@
 // Strona do wysłania komuś albo sobie na inne urządzenie: rozpoznaje telefon lub komputer i pokazuje właściwą wersję, reszta jest niżej.
-import { APKI, DOMYSLNY, KOLEJNOSC, LINK, kroki, kodQR, wyslij } from '../pobierz.js?v=1.9.3';
+import { APKI, DOMYSLNY, KOLEJNOSC, LINK, kroki, kodQR, wyslij } from '../pobierz.js?v=1.9.4';
 
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(Boolean)); return e; };
 const UA = navigator.userAgent, telefon = DOMYSLNY === 'iphone' || DOMYSLNY === 'android';

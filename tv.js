@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.9.3';
-import { createMost } from './most.js?v=1.9.3';
+import * as K from './crypto.js?v=1.9.4';
+import { createMost } from './most.js?v=1.9.4';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -312,10 +312,11 @@ export function createTV(app) {
   }
   // ---- własna aplikacja FBC Muzyka na telewizorze Samsung: dostaje całą bibliotekę (tytuły, playlisty, teksty i klucze do pojedynczych plików),
   // zapamiętuje ją i działa potem z samego pilota. Hasła nie dostaje.
-  let libV = '', libBusy = null;
+  const EKRAN = 2.6;            // od tej wersji telewizor sam mówi przez łącznik, co gra; starszy dostaje klucz w bibliotece i wczytuje ekran od nowa
+  let libV = '', libBusy = null, odnow = 0;
   function own(o) {
     if (o.t === 'instrukcja') return app.onInstall(o);
-    if (o.t === 'maBib') { libV = o.b; return; }
+    if (o.t === 'maBib') { libV = o.b; if (odnow === 1 && tv.own && tv.screen < EKRAN) { odnow = 2; setTimeout(() => most.send({ t: 'odswiez' }), 400); } return; }
     if (o.t === 'noc') { tv.night = !!o.on; return; }
     if (o.t === 'zapis') { tv.saved = [o.n, o.z]; return; }
     if (o.zapis) tv.saved = o.zapis;
@@ -324,8 +325,8 @@ export function createTV(app) {
     tv.own = !!(o.on && o.tv); fast = tv.own && parseFloat(o.tv) >= 1.2;
     if (!tv.own) lastQ = '';
     tv.screen = tv.own ? parseFloat(o.tv) || 1 : 0;
-    if (tv.own && !o.laczy && tv.screen >= 2.6 && most && app.lacznik) app.lacznik().then((z) => { if (z && tv.own) most.send({ t: 'lacznik', ...z }); }).catch(() => {});
-    if (tv.own && !o.laczy && 'bib' in o) { libV = o.bib || ''; clearTimeout(own.t); own.t = setTimeout(tv.sendLibrary, libV ? 6000 : 0); }      // sterowanie ma pierwszeństwo przed odświeżaniem biblioteki
+    if (tv.own && !o.laczy && tv.screen >= EKRAN && most && app.lacznik) app.lacznik().then((z) => { if (z && tv.own) most.send({ t: 'lacznik', ...z }); }).catch(() => {});
+    if (tv.own && !o.laczy && 'bib' in o) { libV = o.bib || ''; clearTimeout(own.t); own.t = setTimeout(tv.sendLibrary, libV && !(tv.screen < EKRAN && !odnow) ? 6000 : 0); }      // sterowanie ma pierwszeństwo przed odświeżaniem biblioteki
   }
   tv.sendLibrary = () => {
     if (!tv.own || libBusy || !S.priv) return;
@@ -333,6 +334,7 @@ export function createTV(app) {
       const list = [...S.tracks.values()].filter((m) => m.source !== 'local');
       await prepare(list);
       const lib = await app.library(list.filter((m) => keys[m.id] && keys[m.id].a).map((m) => ({ m, k: keys[m.id] })));
+      if (tv.screen < EKRAN && !odnow && app.lacznik) { const z = await app.lacznik(); if (z) { lib.z = z; odnow = 1; } }
       // kolory każde urządzenie liczy odrobinę inaczej, więc nie liczą się do wersji; inaczej telefon i laptop wysyłałyby bibliotekę na zmianę
       const txt = JSON.stringify(lib), v = [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(JSON.stringify(lib, (k, x) => (k === 'col' || k === 'acc' || k === 'kt' ? undefined : x)))))].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('');
       if (v === libV || !tv.own || !lib.t.length || !lib.kt) return;   // kt = kiedy lista przyszła z serwera; starej nie wysyłamy

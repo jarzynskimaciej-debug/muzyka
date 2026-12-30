@@ -832,7 +832,7 @@
   const st = document.getElementById('start'); if (st) st.remove();
   render(true); if (cur()) changed(false);
   const wr = mem.get('wroc'); if (wr) { mem.put('wroc', null); if (cur() && Date.now() - wr.at < 60000) { const dalej = () => { load(wr.t, wr.gra); show('now'); if (wr.noc) night(true); }; Promise.race([zPamieci, new Promise((ok) => setTimeout(ok, 700))]).then(dalej); } }
-  connect(); X.k = mem.get('lacznik'); X.start();
+  connect(); X.k = mem.get('lacznik'); if (!X.k && lib && lib.z) X.ustaw(lib.z); else X.start();
   // Nowy ekran sam się wczytuje, gdy nic nie gra (dawniej dopiero po zamknięciu Muzyki na telewizorze).
   setInterval(() => { if (PL.state === 'PLAYING' || PL.state === 'BUFFERING' || Date.now() - lastKey < 600000) return; const x = new XMLHttpRequest(); x.open('GET', (window.__BAZA || 'https://muzyka.fbcontrol.pl/tv/samsung/') + 'aplikacja.js?t=' + Date.now()); x.onload = () => { const m = x.status === 200 && x.responseText.match(/const WER = '([\d.]+)'/); if (m && parseFloat(m[1]) > parseFloat(WER) && PL.state !== 'PLAYING') { mem.put('wroc', { t: pos(), gra: false, noc, at: Date.now() }); location.reload(); } }; x.send(); }, 1800000);
   window.__fbc = { WER, PL, F, X, gcm, aes, key, order, hello, get view() { return view; }, get zone() { return zone; }, get lib() { return lib; } };
