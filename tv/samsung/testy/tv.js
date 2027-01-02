@@ -5,13 +5,16 @@ const st = { power: process.env.POWER || 'on', app: process.env.APP !== '0', run
 const ch = new Map(); let nr = 1;
 const srv = http.createServer((q, r) => {
   const j = (c, o) => { r.writeHead(c, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); r.end(JSON.stringify(o)); };
-  const u = q.url.split('?')[0]; st.log.push(q.method + ' ' + u);
+  const u = q.url.split('?')[0].replace('#', ''); st.log.push(q.method + ' ' + u);
   if (u === '/_') { if (q.method === 'POST') { let b = ''; q.on('data', (x) => b += x); q.on('end', () => { const o = JSON.parse(b || '{}'); if (o.zerwij) { delete o.zerwij; for (const x of wss.clients) x.terminate(); } Object.assign(st, o); j(200, st); }); return; } return j(200, st); }
   if (st.power === 'off') return q.socket.destroy();
   if (st.smieci) { const z = ['HTTP/1.1 200\r\n\r\n', 'HTTP/1.1\r\n\r\n', '\r\n\r\n', 'HTTP/1.1 500 \r\nContent-Length: x\r\n\r\n{', 'HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\n{{{']; q.socket.write(z[st.log.length % z.length]); return q.socket.destroy(); }
   if (u === '/api/v2/') return j(200, { device: { type: 'Samsung SmartTV', modelName: 'QE55Q60TAUXXH', model: '20_NIKEL_UHD', name: '[TV] QLED jarzynowy', PowerState: st.power, wifiMac: '44:5c:e9:10:ce:00', developerMode: st.dev || '0', developerIP: st.devip || '0.0.0.0', id: 'uuid:test' }, type: 'Samsung SmartTV', name: '[TV] QLED jarzynowy', version: '2.0.25' });
   const m = u.match(/^\/api\/v2\/applications\/(.+)$/);
-  if (m) { if (!st.app || st.bez || m[1] !== 'FBCmuzyka1.Muzyka') return j(404, { code: 404, message: 'Not Found', status: 404 }); if (q.method === 'POST') { st.launches++; if (!st.running && process.env.LAUNCH && st.power === 'on') { st.running = true; setTimeout(() => { const p = spawn('sh', ['-c', process.env.LAUNCH], { stdio: 'ignore', detached: true }); p.on('exit', () => { st.running = false; }); }, 800); } return j(200, true); } return j(200, { id: m[1], name: 'Muzyka', running: st.running, version: '1.0.0', visible: st.running }); }
+  if (m) { if (!st.app || st.bez || m[1] !== 'FBCmuzyka1.Muzyka') return j(404, { code: 404, message: 'Not Found', status: 404 }); if (q.method === 'POST') {
+    // st.pytaStart: nieznany telefon uruchamia aplikację → okienko „Smart Device”; człowiek klika „Zezwól” po tylu ms (telewizor trzyma odpowiedź albo od razu mówi 401)
+    if (st.pytaStart && !st.zna) { st.okienka = (st.okienka || 0) + 1; if (!st.klik) { st.klik = 1; setTimeout(() => { st.zna = true; }, st.pytaStart); } if (st.od401) return j(401, {}); const t = setInterval(() => { if (st.zna) { clearInterval(t); q.url += '#'; srv.emit('request', q, r); } }, 200); q.socket.on('close', () => clearInterval(t)); return; }
+    st.launches++; if (!st.running && process.env.LAUNCH && st.power === 'on') { st.running = true; setTimeout(() => { const p = spawn('sh', ['-c', process.env.LAUNCH], { stdio: 'ignore', detached: true }); p.on('exit', () => { st.running = false; }); }, 800); } return j(200, true); } return j(200, { id: m[1], name: 'Muzyka', running: st.running, version: '1.0.0', visible: st.running }); }
   j(404, { code: 404 });
 });
 const wss = new WebSocketServer({ server: srv });

@@ -4,7 +4,7 @@ const sleep = (n) => new Promise((r) => setTimeout(r, n)); let bad = 0; const ok
 const czekaj = async (f, ms = 15000) => { const e = Date.now() + ms; while (Date.now() < e) { const v = await f(); if (v) return v; await sleep(60); } return null; };
 const set = (o) => new Promise((ok) => { const r = http.request({ port: 18001, path: '/_', method: 'POST' }, (x) => { let b = ''; x.on('data', (y) => b += y); x.on('end', () => ok(JSON.parse(b))); }); r.end(JSON.stringify(o || {})); });
 const zamknijEkran = () => spawnSync('pkill', ['-f', 'electron --no-sandbox elapp']);
-const L8 = 'ws://127.0.0.1:8793/p/', JAVA = ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dsun.stdout.encoding=UTF-8', '-Dsamsung=18001', '-Dlacznik=' + L8, '-Dwer=2.6', '-cp', 'cls:/usr/share/java/com.android.json.jar', 'pl.fbcontrol.muzyka.Proba'], CT = '/home/claude/work/casttest';
+const L8 = 'ws://127.0.0.1:8793/p/', JAVA = ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dsun.stdout.encoding=UTF-8', '-Dsamsung=18001', '-Dlacznik=' + L8, '-Dwer=2.7', '-cp', 'cls:/usr/share/java/com.android.json.jar', 'pl.fbcontrol.muzyka.Proba'], CT = '/home/claude/work/casttest';
 const klucz = { r: crypto.randomBytes(32).toString('base64url'), k: crypto.randomBytes(32).toString('base64url') };
 const telefon = () => {
   const P = spawn('java', JAVA, { cwd: CT, stdio: ['pipe', 'pipe', 'inherit'] }); P.o = []; P.aw = []; let z = '';
@@ -19,7 +19,7 @@ const telefon = () => {
   let q = await set({ zgoda: 700, pytan: 0 });
   // 1. pierwszy raz: telewizor nie zna klucza
   let P = telefon(); P.c('klucz', klucz); let t0 = Date.now(); P.polacz(); let s = await P.ma((o) => o.t === 'stan' && o.on, 70000); q = await set();
-  ok(s && s.tv === '2.7' && q.pytan === 1, 'telewizor bez klucza: jeden raz zwykłym kanałem (pytań: ' + q.pytan + ', ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)'); P.st({ t: 'lacznik', ...klucz }); await sleep(2500);
+  ok(s && s.tv === '2.8' && q.pytan === 1, 'telewizor bez klucza: jeden raz zwykłym kanałem (pytań: ' + q.pytan + ', ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)'); P.st({ t: 'lacznik', ...klucz }); await sleep(2500);
   // 2. zerwanie: wraca już przez łącznik
   P.czysc(); await set({ zerwij: 1 }); ok(await P.ma((o) => o.t === 'stan' && o.on && !o.laczy, 15000), 'po zerwaniu wraca'); q = await set(); ok(q.pytan === 1, 'i nie pyta drugi raz (' + q.pytan + ')');
   const lib = fs.readFileSync('lib.json', 'utf8'), n = 16000, ile = Math.ceil(lib.length / n); for (let i = 0; i < ile; i++) P.st({ t: 'bib', v: 'v1', nr: i, ile, d: lib.slice(i * n, i * n + n) }); ok(await P.ma((o) => o.t === 'maBib' && o.b === 'v1'), 'biblioteka przez łącznik (' + ile + ' kawałków)');
@@ -39,6 +39,12 @@ const telefon = () => {
   P.c('porzuc'); await sleep(1500); P.czysc(); t0 = Date.now(); P.polacz(); ok(await P.ma((o) => o.t === 'stan' && o.on, 10000), 'telewizor włączony: połączony po ' + (Date.now() - t0) + ' ms');
   P.st({ t: 'zostaw' }); P.st({ t: 'stop' }); ok(await P.ma((o) => o.t === 'koniec' && o.user), '„Odłącz”');
   q = await set(); ok(q.pytan === 1, 'RAZEM pytań telewizora o pozwolenie: ' + q.pytan);
+  // 6b. telewizor pyta „Smart Device” przy uruchamianiu aplikacji: ma być jedno okienko, a po „Zezwól” gra
+  for (const od401 of [0, 1]) {
+    zamknijEkran(); await sleep(1500); await set({ zerwij: 1, running: false, power: 'on', pytaStart: 14000, od401, zna: false, klik: 0, okienka: 0 }); P.czysc(); P.polacz(); s = await P.ma((o) => o.t === 'stan' && o.on, 70000); q = await set();
+    ok(s && q.okienka === 1 && P.o.find((x) => x.info && /Zezwól/.test(x.info)), 'okienko „Smart Device”' + (od401 ? ' (odmowa 401)' : '') + ': pokazane razy ' + q.okienka + ', podpowiedź w telefonie, potem gra'); P.c('porzuc'); await sleep(1200);
+  }
+  await set({ pytaStart: 0 });
   // 7. telewizor się nie budzi
   zamknijEkran(); await sleep(800); await set({ power: 'off', zerwij: 1, running: false }); wstaje = 0; P.czysc(); t0 = Date.now(); P.polacz(); ok(await czekaj(() => P.o.find((x) => x.koniec && /nie włączył/.test(x.koniec.r)), 75000), 'nie budzi się: jasny komunikat po ' + Math.round((Date.now() - t0) / 1000) + ' s');
   // 8. telewizor w połowie obudzony odpowiada bzdurami

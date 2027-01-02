@@ -16,7 +16,7 @@ def budzik():
         u.recvfrom(2000); pob[0]+=1
         if pob[0]==1: time.sleep(3); st({'power':'on'})
 threading.Thread(target=budzik,daemon=True).start()
-P=subprocess.Popen(['java','-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dsun.stdout.encoding=UTF-8','-Dsamsung=18001','-Dlacznik='+L8,'-Dwer=2.6','-cp','cls:/usr/share/java/com.android.json.jar','pl.fbcontrol.muzyka.Proba'],cwd='/home/claude/work/casttest',stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,encoding='utf8')
+P=subprocess.Popen(['java','-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dsun.stdout.encoding=UTF-8','-Dsamsung=18001','-Dlacznik='+L8,'-Dwer=2.7','-cp','cls:/usr/share/java/com.android.json.jar','pl.fbcontrol.muzyka.Proba'],cwd='/home/claude/work/casttest',stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,encoding='utf8')
 out=[]; threading.Thread(target=lambda:[out.append(json.loads(l)) for l in P.stdout],daemon=True).start()
 def c(cmd,**o): P.stdin.write(json.dumps({'cmd':cmd,**o})+'\n'); P.stdin.flush()
 UA='Mozilla/5.0 (Linux; Android 16; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36'
@@ -36,7 +36,7 @@ try:
             if martwy[0]: continue
             if o['t']=='klucz': klucz.append(o); c('klucz',**({'r':o['r'],'k':o['k']} if 'r' in o else {}))
             elif o['t']=='awaria':
-                if not o.get('ok'): na({'t':'awaria','v':'2.6','opis':'aplikacja 2.5 zamknięta\nwątek szukaj\njava.lang.Proba','czas':int(time.time()*1000)-3600000,'wyjscia':[{'czas':int(time.time()*1000)-3600000,'powod':4,'waga':100,'opis':'crash'}],'dziennik':'12:00 test'})
+                if not o.get('ok'): na({'t':'awaria','v':'2.7','opis':'aplikacja 2.5 zamknięta\nwątek szukaj\njava.lang.Proba','czas':int(time.time()*1000)-3600000,'wyjscia':[{'czas':int(time.time()*1000)-3600000,'powod':4,'waga':100,'opis':'crash'}],'dziennik':'12:00 test'})
             elif o['t']=='wybierz': okno[0]+=1; c('polacz',name='QLED jarzynowy',ip='127.0.0.1',port=0,id='samsung:44:5c:e9:10:ce:00')
             elif o['t']!='razem': c('strona',o=o)
         poz[0]=len(w); l=[x for x in list(out)]
@@ -65,7 +65,7 @@ try:
     ok(cz(lambda:g.evaluate(ST)['zd'],15),'telefon sam widzi telewizor przez łącznik',g.evaluate(ST)['sub'])
     g.evaluate("window.__mzk.ZD.leave('cicho')"); cz(lambda:False,.2); g.evaluate("[...document.querySelectorAll('.js-tv')].find(x=>x.offsetParent).click()"); cz(lambda:okno[0],6); w=cz(lambda:any(x.get('t')=='stan' and x.get('on') for x in tel()),20); ok(w and st()['pytan']==q,'ponowne łączenie bez pytania (razem pytań: %s)'%st()['pytan']); cz(lambda:False,3)
     was=g.evaluate(ST)['id']; g.evaluate("document.querySelector('.np-art').click()"); cz(lambda:False,1); g.evaluate("document.querySelector('#full [aria-label^=Następn]').click()"); ok(cz(lambda:g.evaluate(ST)['id']!=was,5),'następny utwór'); g.screenshot(path='apk_2.png')
-    o=g.evaluate("window.__mzk.ZD.opisy(2500)"); ok(any((x['o'] or {}).get('wer')=='2.7' for x in o if isinstance(x['o'],dict)),'zdalny opis telewizora',json.dumps(o,ensure_ascii=False)[:160])
+    o=g.evaluate("window.__mzk.ZD.opisy(2500)"); ok(any((x['o'] or {}).get('wer')=='2.8' for x in o if isinstance(x['o'],dict)),'zdalny opis telewizora',json.dumps(o,ensure_ascii=False)[:160])
     # aplikacja umiera w czasie łączenia: strona nie czeka i nie otwiera się od nowa, tylko bierze telewizor przez łącznik
     c('porzuc'); na({'t':'koniec','user':False,'r':'x'}); cz(lambda:False,1.5); g.evaluate("window.__mzk.ZD.leave('cicho')"); g.evaluate("history.back()"); cz(lambda:False,.6); g.evaluate("window.__znak=1"); martwy[0]=True; okno[0]=0
     g.evaluate("window.__mzk.ZD.leave('cicho')"); g.evaluate("[...document.querySelectorAll('.js-tv')].find(x=>x.offsetParent).click()"); cz(lambda:False,3); g.evaluate("window.dispatchEvent(new Event('focus'))"); w=cz(lambda:g.evaluate(ST)['zd'],14); ok(w and g.evaluate("window.__znak")==1,'aplikacja padła przy łączeniu: telefon i tak przejmuje telewizor, bez otwierania od nowa',g.evaluate(ST)['sub'])

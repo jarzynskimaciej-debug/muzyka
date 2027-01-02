@@ -65,10 +65,11 @@ final class RzutSamsung extends Rzut {
 
     // ------------------------------------------------------------------ http na telewizorze
     /** {kod, treść}; kod 0 = nie odpowiada. */
-    static String[] http(String metoda, String ip, String sciezka, int ms) {
+    static String[] http(String metoda, String ip, String sciezka, int ms) { return http(metoda, ip, sciezka, ms, ms); }
+    private static String[] http(String metoda, String ip, String sciezka, int ms, int czekaj) {
         Socket x = new Socket();
         try {
-            x.connect(new InetSocketAddress(ip, PORT), ms); x.setSoTimeout(ms);
+            x.connect(new InetSocketAddress(ip, PORT), ms); x.setSoTimeout(czekaj);
             x.getOutputStream().write((metoda + " " + sciezka + " HTTP/1.1\r\nHost: " + ip + ":" + PORT + "\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").getBytes("UTF-8"));
             InputStream in = x.getInputStream(); ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192];
             for (int n; o.size() < 1 << 20; ) {
@@ -89,7 +90,16 @@ final class RzutSamsung extends Rzut {
         try { return a < 0 || b < a ? null : new JSONObject(o[1].substring(a, b + 1)).optJSONObject("device"); } catch (JSONException e) { return null; }
     }
     static String id(JSONObject d) { return PRZEDROSTEK + d.optString("wifiMac").toLowerCase(); }
-    private int uruchom() { try { return Integer.parseInt(http("POST", ip, "/api/v2/applications/" + APLIKACJA, 8000)[0].trim()); } catch (NumberFormatException e) { return 0; } }
+    /** Przy nieznanym telefonie telewizor może tu zapytać „Smart Device… Zezwól?” i trzymać odpowiedź do 30 s. Czekamy na nią, bo każde ponowienie to następne okienko (zdjęcie od Macieja, 02.01.2027). */
+    private int uruchom() {
+        final boolean[] juz = { false }; final long od = teraz();
+        Thread p = new Thread(new Runnable() { @Override public void run() {
+            try { Thread.sleep(teraz() - wstal < 40000 ? 9000 : 3500); } catch (InterruptedException e) { return; }
+            if (!juz[0] && !stop && tvId == null) s.info("Jeśli telewizor pyta o pozwolenie, wybierz na nim „Zezwól”. Zapamięta ten telefon.");
+        } }, "podpowiedz"); p.start();
+        try { return Integer.parseInt(http("POST", ip, "/api/v2/applications/" + APLIKACJA, 5000, 35000)[0].trim()); } catch (NumberFormatException e) { return 0; }
+        finally { juz[0] = true; p.interrupt(); if (teraz() - od > 5000) s.log("telewizor odpowiedział po " + (teraz() - od) / 1000 + " s"); }
+    }
 
     // ------------------------------------------------------------------ budzenie
     private void pobudka() { pobudka(mac); for (String m : MACI) if (!m.equals(mac)) pobudka(m); }
@@ -237,7 +247,6 @@ final class RzutSamsung extends Rzut {
                             else { koniec = "zamknięty na telewizorze"; x.zamknij(); return; }
                         }
                     } else {
-                        if (x.wyszedl > 0 && slyszano >= x.wyszedl) x.wyszedl = 0;
                         if (t - slyszano > 50000 || x.wyszedl > 0 && t - x.wyszedl > 5000) { x.wyszedl = 0; tvId = null; znikl = t; czesc = rozruch = uruchomiono = widac = 0; s.log("Muzyka na telewizorze zniknęła"); if (dolaczony) { dolaczony = false; s.zerwano(); } }
                         else if (t - puls > 20000) { puls = t; nadaj(json("puls")); }
                     }
@@ -257,10 +266,16 @@ final class RzutSamsung extends Rzut {
         new Thread(new Runnable() { @Override public void run() {
             try {
                 if (!wlacz()) { if (g == x && tvId == null) { koniec = "się nie włączył"; x.zamknij(); } return; }
-                long od = teraz(); int cisza = 0;
+                long od = teraz(); int cisza = 0, odmowy = 0;
                 while (!stop && g == x && tvId == null && uruchamiaj) {
                     int k = uruchom(); s.log("uruchamiam Muzykę na telewizorze: " + k); cisza = k == 0 ? cisza + 1 : 0;
                     if (k == 200) { if (uruchomiono == 0) { uruchomiono = teraz(); s.info("Uruchamiam Muzykę na telewizorze…"); } if (widac == 0 && http("GET", ip, "/api/v2/applications/" + APLIKACJA, 4000)[1].replace(" ", "").contains("\"visible\":true")) widac = teraz(); }
+                    else if (k == 401 || k == 403) {       // telewizor pyta człowieka albo odmówił: nie ponawiamy co chwilę
+                        if (++odmowy >= 3) { koniec = "nie pozwolił się połączyć. W jego ustawieniach połączeń zmień ten telefon na „Zezwól”"; x.zamknij(); return; }
+                        s.info("Na telewizorze wybierz „Zezwól”. Zapamięta ten telefon.");
+                        for (int i = 0; i < 100 && !stop && g == x && tvId == null; i++) Thread.sleep(200);
+                        continue;
+                    }
                     else if (k == 404 && teraz() - od > 60000) { koniec = "nie ma jeszcze aplikacji Muzyka. Wgraj ją raz programem Muzyka na laptopie"; x.zamknij(); return; }
                     else if (cisza >= 3) { cisza = 0; if (!wlacz()) { koniec = "się nie włączył"; x.zamknij(); return; } }
                     for (int i = 0; i < (k == 200 ? 30 : 15) && !stop && g == x && tvId == null; i++) Thread.sleep(200);
@@ -303,7 +318,7 @@ final class RzutSamsung extends Rzut {
                     String kto = m.optString("do"); JSONObject d = m.optJSONObject("d");
                     if (d == null || !kto.equals(ja) && !kto.equals("*")) continue;
                     String od = m.optString("i"); if (tvId == null && !d.optString("t").equals("stan")) continue;
-                    if (tvId == null || tvId.equals(od)) znak = m.optString("k");
+                    if (tvId == null || tvId.equals(od)) { znak = m.optString("k"); wyszedl = 0; }      // odezwał się już po tym, jak ktoś wyszedł (kolejność wiadomości, nie zegar: pożegnalna pauza i wyjście przychodzą w tej samej milisekundzie)
                     return new String[]{ od, d.toString() };
                 }
             }

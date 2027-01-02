@@ -1,11 +1,11 @@
-import * as K from './crypto.js?v=1.9.5';
-import { createTV, castable } from './tv.js?v=1.9.5';
-import { createLyrics } from './teksty.js?v=1.9.5';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.5';
-import { createZdalnie } from './zdalnie.js?v=1.9.5';
-import { APKI, DOMYSLNY, KOLEJNOSC, kroki, kodQR, wyslij } from './pobierz.js?v=1.9.5';
+import * as K from './crypto.js?v=1.9.6';
+import { createTV, castable } from './tv.js?v=1.9.6';
+import { createLyrics } from './teksty.js?v=1.9.6';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.6';
+import { createZdalnie } from './zdalnie.js?v=1.9.6';
+import { APKI, DOMYSLNY, KOLEJNOSC, kroki, kodQR, wyslij } from './pobierz.js?v=1.9.6';
 
-const VERSION = '1.9.5';
+const VERSION = '1.9.6';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -1835,7 +1835,7 @@ function viewHome() {
     h('h1', { class: 'greet' }, greeting()),
     wgrBox('w-home'),
     awariaBox(),
-    S.apkStary ? h('div', { class: 'wgr w-home nowy-prog' }, h('b', {}, 'Jest nowsza wersja aplikacji'), h('p', {}, 'Łączy się z telewizorem bez pytania o pozwolenie. Instaluje się na starą, hasło i piosenki zostają.'),
+    S.apkStary ? h('div', { class: 'wgr w-home nowy-prog' }, h('b', {}, 'Jest nowsza wersja aplikacji'), h('p', {}, 'Lepiej łączy się z wyłączonym telewizorem. Instaluje się na starą, hasło i piosenki zostają.'),
       h('div', {}, h('a', { class: 'pill sm', href: 'Muzyka.apk' }, ic('dl', 18), 'Zaktualizuj aplikację'))) : null,
     S.progStary ? h('div', { class: 'wgr w-home nowy-prog' }, h('b', {}, 'Jest nowsza wersja programu'), h('p', {}, 'Włącza telewizor także z tego komputera i od teraz aktualizuje się sama.'),
       h('div', {}, h('a', { class: 'pill sm', href: 'Muzyka.exe', download: 'Muzyka.exe', onclick: () => setTimeout(() => sheet('Pobieram nową wersję', [h('ol', { class: 'win-steps' }, h('li', {}, 'Otwórz pobrany plik ', h('b', {}, 'Muzyka.exe'), ' (okienko pobierania u góry po prawej).'), h('li', {}, 'Gdy Windows ostrzeże o nieznanym programie, wybierz ', h('b', {}, 'Więcej informacji'), ' → ', h('b', {}, 'Uruchom mimo to'), '.'), h('li', {}, 'Kliknij ', h('b', {}, 'Zaktualizuj'), '. Muzyka po chwili sama uruchomi się od nowa, hasło i piosenki zostają.'))]), 300) }, ic('dl', 18), 'Zaktualizuj program'))) : null,
@@ -2311,7 +2311,7 @@ function renderFull() {
 // ---------------------------------------------------------------- telewizor
 // Aplikacja na Androidzie od 2.6: dostaje klucz łącznika, więc steruje telewizorem przez internet, a on nie pyta o pozwolenie.
 async function apkKnown(v) {
-  if (parseFloat(v) < 2.6) { S.apkStary = true; return void (S.priv && renderAll()); }
+  if (parseFloat(v) < 2.7) { S.apkStary = true; if (S.priv) renderAll(); if (parseFloat(v) < 2.6) return; }
   while (!S.priv) await sleep(1500);      // przed zalogowaniem nie ma jeszcze klucza
   const z = await ZD.forTv().catch(() => null);
   if (z) CAST.send({ t: 'klucz', ...z });
