@@ -4,7 +4,7 @@
 // i zostaje w pamięci telewizora, więc potem Muzyka działa z samego pilota. Hasła telewizor nie zna.
 (function () {
   'use strict';
-  const WER = '2.6';
+  const WER = '2.7';
   const RELAY = window.__RELAY || 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
   const KANAL = (window.__KANAL || 'ws://127.0.0.1:8001') + '/api/v2/channels/pl.fbcontrol.muzyka?name=' + encodeURIComponent('FBC Muzyka');
   const T = window.tizen, WA = window.webapis;
@@ -268,7 +268,9 @@
 
   // ---------------------------------------------------------------- kanał do laptopa i telefonu
   let ws = null, me = '', back = 500, parts = null;
-  const send = (d, to) => { if (ws && ws.readyState === 1 && me) try { ws.send(JSON.stringify({ method: 'ms.channel.emit', params: { event: 'fbc.od', to: to || 'broadcast', data: d } })); } catch (e) { console.warn(e); } };
+  // Telefon z aplikacją od 2.6 rozmawia przez łącznik (jego adres zaczyna się od „r:”): wtedy telewizor nie pyta o pozwolenie na połączenie.
+  let zdalni = null;
+  const send = (d, to) => { if (to && to.slice(0, 2) === 'r:') return zdalni && zdalni(d, to.slice(2)); if (!to && zdalni) zdalni(d, '*'); if (ws && ws.readyState === 1 && me) try { ws.send(JSON.stringify({ method: 'ms.channel.emit', params: { event: 'fbc.od', to: to || 'broadcast', data: d } })); } catch (e) { console.warn(e); } };
   const media = (full) => {
     const c = cur(); if (!c) return null;
     const one = (x) => ({ itemId: x.n, media: { contentType: 'audio/mp4', duration: x.d, customData: { id: x.i } } });
@@ -644,7 +646,7 @@
     clearTimeout(X.t); X.t = 0; if (!X.k || X.ws || document.hidden) return; if (!X.sz) X.sz = gcm(zB64(X.k.k));
     let s; try { s = X.ws = new WebSocket((window.__LACZNIK || 'wss://muzyka-lacznik.jarzynskimaciej.workers.dev/p/') + X.k.r); } catch (e) { X.blad = String(e); X.t = setTimeout(X.start, 30000); return; }
     X.ping = 0; X.pong = Date.now();
-    s.onopen = () => { X.prob = 0; X.pong = Date.now(); X.sig = ''; X.powiedz(); };
+    s.onopen = () => { X.prob = 0; X.pong = Date.now(); X.sig = ''; X.mow({ t: 'jestem', w: WER }); X.powiedz(); };
     s.onmessage = (e) => { X.pong = Date.now(); if (e.data === '!') { X.ping = 0; return; } if (e.data === '-') return; try { X.odbierz(e.data); } catch (x) { X.blad = String(x); } };
     s.onclose = s.onerror = () => { if (X.ws !== s) return; X.ws = null; clearTimeout(X.t); X.t = setTimeout(X.start, Math.min(60000, 1000 << X.prob++)); };
   };
@@ -655,10 +657,26 @@
   X.powiedz = (na) => {
     clearTimeout(X.zm); X.zm = 0; const s = X.stan(); if (!s || !(s.play || na === 'pytanie' || Date.now() - X.gral < 3 * 3600e3)) return;
     const g = [s.id, s.play, s.qi, s.sh, s.rep, s.q.join()].join('|'), mial = X.czas + (s.play ? (Date.now() - X.kiedy) / 1000 : 0); if (!na && g === X.sig && Math.abs(mial - s.time) < 1.2) return;
-    X.sig = g; X.czas = s.time; X.kiedy = Date.now(); X.mow({ t: 'stan', s: s, k: X.znak });
+    X.sig = g; X.czas = s.time; X.kiedy = Date.now(); X.mow({ t: 'stan', s: s, k: X.znak, w: WER });
+  };
+  // Polecenia z aplikacji na telefonie, te same co w kanale telewizora. Poza powitaniem trzeba podać znak tego uruchomienia i nowy numer.
+  X.gosc = new Map(); X.czesci = {};
+  zdalni = (d, komu) => {
+    if (komu === '*') { const t = Date.now(); let jest = false; X.gosc.forEach((at, k) => { if (t - at < 60000) jest = true; else X.gosc.delete(k); }); if (!jest) return; }
+    X.mow({ t: 'tvo', do: komu, d: d, k: X.znak });
+  };
+  X.polecenie = (m) => {
+    if (m.do !== X.me && m.do !== 'tv') return;
+    let d = m.d; const od = 'r:' + m.i, witaj = !!d && (d.t === 'czesc' || d.t === 'stan');
+    if (!witaj) { if (m.do !== X.me || m.k !== X.znak || X.nr.has(m.nr)) return; X.nr.add(m.nr); if (X.nr.size > 3000) X.nr = new Set(Array.from(X.nr).slice(-1000)); }
+    X.gosc.set(od, Date.now());
+    if (m.z) { const c = X.czesci[m.id] = X.czesci[m.id] || []; c[m.cz] = String(m.s); if (c.filter((x) => x != null).length < m.z) return; delete X.czesci[m.id]; d = JSON.parse(c.join('')); }
+    try { order(d || {}, od); } catch (x) { console.error('polecenie', x); if (d && d.id != null) send({ t: 'odp', id: d.id, ok: false, r: String(x.message || x) }, od); }
   };
   X.odbierz = (d) => {
     const txt = X.sz.otworz(zB64(d)); if (!txt) return; const m = JSON.parse(txt); if (!m || m.i === X.me) return;
+    if (m.t === 'tv') return X.polecenie(m);
+    if (m.t === 'opis') return order({ t: 'diag' }, 'r:' + m.i);
     if (m.t === 'hej') return X.powiedz(true); if (m.t === 'slucham' && m.do === X.me) return X.powiedz('pytanie');
     if (m.t !== 'zrob' || m.do !== X.me || m.k !== X.znak || X.nr.has(m.nr)) return;
     X.nr.add(m.nr); setTimeout(() => X.powiedz(true), 250); setTimeout(() => X.powiedz(), 1500);

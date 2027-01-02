@@ -87,6 +87,13 @@ class Rzut implements Runnable {
 
     // ------------------------------------------------------------------ pętla: połącz, słuchaj, a po zerwaniu od nowa
     @Override public void run() {
+        String powod;
+        try { powod = petla(); } catch (Throwable t) { powod = "nie połączył się przez błąd w aplikacji"; s.log("BŁĄD: " + t); Awaria.zapisz(Thread.currentThread(), t); }
+        zamknij();
+        pisarz.shutdown();
+        s.koniec(przezNas, przezNas ? "zatrzymano" : powod);
+    }
+    private String petla() {
         long dobrze = teraz(); int proba = 0;
         String powod = null;
         while (!stop) {
@@ -111,9 +118,7 @@ class Rzut implements Runnable {
                 if (a != null) { ip = a[0]; port = Integer.parseInt(a[1]); s.log("adres " + ip); }
             }
         }
-        zamknij();
-        pisarz.shutdown();
-        s.koniec(przezNas, przezNas ? "zatrzymano" : powod);
+        return powod;
     }
     private static long teraz() { return System.nanoTime() / 1000000L; }
     private void spij(long ms) {

@@ -1,8 +1,8 @@
 // Odtwarzanie na telewizorze przez Wi-Fi (Google Cast: Chromecast, Google TV, Android TV).
 // Telewizor dostaje kolejkę i gra ją sam — telefon może zgasnąć. Pliki bierze z małego serwera (tv/worker.js),
 // bo sam nie umie ich odszyfrować. W adresie jest klucz tylko do jednego pliku; hasło nie opuszcza urządzenia.
-import * as K from './crypto.js?v=1.9.4';
-import { createMost } from './most.js?v=1.9.4';
+import * as K from './crypto.js?v=1.9.5';
+import { createMost } from './most.js?v=1.9.5';
 
 const RELAY = 'https://muzyka-tv.jarzynskimaciej.workers.dev/';
 const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -312,7 +312,7 @@ export function createTV(app) {
   }
   // ---- własna aplikacja FBC Muzyka na telewizorze Samsung: dostaje całą bibliotekę (tytuły, playlisty, teksty i klucze do pojedynczych plików),
   // zapamiętuje ją i działa potem z samego pilota. Hasła nie dostaje.
-  const EKRAN = 2.6;            // od tej wersji telewizor sam mówi przez łącznik, co gra; starszy dostaje klucz w bibliotece i wczytuje ekran od nowa
+  const EKRAN = 2.7;            // od tej wersji telewizor sam mówi przez łącznik, co gra; starszy dostaje klucz w bibliotece i wczytuje ekran od nowa
   let libV = '', libBusy = null, odnow = 0;
   function own(o) {
     if (o.t === 'instrukcja') return app.onInstall(o);
@@ -344,7 +344,7 @@ export function createTV(app) {
   };
   // Port do aplikacji Muzyka (łapie go skrypt w index.html). Dopóki go nie ma, używamy Google Cast z Chrome.
   function native(p) {
-    if (!most) most = createMost({ open: app.openPicker, razem: app.razem, known: app.known, own, link: (b) => { tv.linking = b; app.onChange(); } });
+    if (!most) most = createMost({ open: app.openPicker, razem: app.razem, known: app.known, own, awaria: app.awaria, info: (t) => app.toast(t), link: (b) => { tv.linking = b; app.onChange(); } });
     if (!tv.native) { if (tv.on) return; init(most); }
     most.adopt(p);
   }
@@ -377,6 +377,8 @@ export function createTV(app) {
     if (!c) return true;
     c = why(c);
     if (c === 'cancel') return false;
+    if (c === 'gluche') { app.sam(); return false; }        // aplikacja straciła kontakt ze stroną, ale telewizor już gra: przejmujemy go przez łącznik
+    if (/^tv:/.test(c)) { app.toast('Telewizor ' + c.slice(3) + '.'); return false; }
     app.toast(/unavailable|timeout/.test(c) ? 'Telewizor nie odpowiada. Włącz go i spróbuj jeszcze raz.' : 'Nie udało się połączyć z telewizorem (' + c + ').');
     return false;
   };

@@ -34,10 +34,11 @@ public class WyborActivity extends Activity {
     private Szukaj szukaj;
     private NsdManager nsd; private NsdManager.DiscoveryListener nasluch;
     private final LinkedList<NsdServiceInfo> doSprawdzenia = new LinkedList<NsdServiceInfo>(); private boolean sprawdza;
-    private boolean laczy, gotowe, ostatni;
+    private boolean laczy, gotowe, ostatni, wTle;
 
     static void udaloSie() { final WyborActivity a = ja; if (a != null) a.runOnUiThread(new Runnable() { @Override public void run() { a.sukces(); } }); }
-    static void nieUdaloSie(final String powod) { final WyborActivity a = ja; if (a != null) a.runOnUiThread(new Runnable() { @Override public void run() { a.porazka(powod); } }); }
+    /** false: okna już nie ma, więc wiadomość musi pokazać strona. */
+    static boolean nieUdaloSie(final String powod) { final WyborActivity a = ja; if (a == null || a.wTle || a.isFinishing()) return false; a.runOnUiThread(new Runnable() { @Override public void run() { a.porazka(powod); } }); return true; }
 
     static void powiedz(final String t) { final WyborActivity a = ja; if (a != null) a.runOnUiThread(new Runnable() { @Override public void run() { if (a.laczy) a.info.setText(t); } }); }
 
@@ -50,9 +51,10 @@ public class WyborActivity extends Activity {
 
     @Override protected void onCreate(Bundle stan) {
         super.onCreate(stan);
+        Most.pilnuj(this);
         ja = this;
         FrameLayout tlo = new FrameLayout(this);
-        tlo.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
+        tlo.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { schowaj(); } });
         final LinearLayout arkusz = new LinearLayout(this); arkusz.setOrientation(LinearLayout.VERTICAL); arkusz.setClickable(true);
         GradientDrawable g = new GradientDrawable(); g.setColor(0xff282828); float r = dp(16); g.setCornerRadii(new float[]{ r, r, r, r, 0, 0, 0, 0 });
         arkusz.setBackground(g); arkusz.setPadding(0, dp(20), 0, dp(16));
@@ -155,6 +157,10 @@ public class WyborActivity extends Activity {
         laczy = true; lista.setVisibility(View.GONE); tytul.setText(t.nazwa); info.setText("Łączę…");
         if (!TvService.polacz(this, t.id, t.nazwa, t.ip, t.port, sesja)) porazka("nie połączył się, bo system nie pozwolił na działanie w tle");
     }
+    /** Dotknięcie obok okna albo „wstecz” w czasie łączenia: okno znika, a telewizor włącza się dalej w tle. Przerywa tylko „Anuluj”. */
+    private void schowaj() { if (laczy && !gotowe) { wTle = true; Most.wyslij(informacja()); } finish(); }
+    private static org.json.JSONObject informacja() { try { return Most.json("info").put("txt", "Telewizor włącza się w tle. Muzyka zagra na nim, gdy się obudzi."); } catch (org.json.JSONException e) { return Most.json("info"); } }
+    @Override public void onBackPressed() { schowaj(); }
     private void sukces() {
         if (gotowe) return;
         gotowe = true;
@@ -166,8 +172,9 @@ public class WyborActivity extends Activity {
                 startActivity(new Intent("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", Uri.parse("package:" + getPackageName())));
             }
         } catch (Exception e) { /* bez tej zgody też działa, tylko mniej pewnie */ }
-        // System zamknął aplikację i strona straciła z nią kontakt: otwieramy odtwarzacz od nowa, sam przejmie przyciski.
-        if (!Most.poznany()) startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        // Gdy strona straciła kontakt z aplikacją, NIE otwieramy odtwarzacza od nowa (wyglądało to jak wyrzucenie z aplikacji, 02.01.2027):
+        // most.js po powrocie na stronę sam to zauważa i przejmuje telewizor przez łącznik.
+        if (!Most.poznany()) Most.log("strona nie ma kontaktu z aplikacją");
         finish();
     }
     private void porazka(String powod) {
@@ -186,7 +193,7 @@ public class WyborActivity extends Activity {
         Most.glowny.removeCallbacks(podpowiedz);
         if (szukaj != null) { final Szukaj s = szukaj; new Thread(new Runnable() { @Override public void run() { s.stop(); } }).start(); }
         if (nsd != null && nasluch != null) try { nsd.stopServiceDiscovery(nasluch); } catch (Exception e) { /* nic */ }
-        if (!gotowe) { TvService t = TvService.ja; if (t != null) t.anuluj(); Most.wyslij(Most.json("anulowano")); }
+        if (!gotowe && !wTle) { TvService t = TvService.ja; if (t != null) t.anuluj(); Most.wyslij(Most.json("anulowano")); }
         super.onDestroy();
     }
 }

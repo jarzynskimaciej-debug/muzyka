@@ -3,7 +3,7 @@
 // Urządzenia spotykają się na serwerze (lacznik/worker.js). Nazwa pokoju i szyfr wynikają z klucza biblioteki, więc serwer widzi tylko
 // zaszyfrowane napisy, a wejść może tylko ktoś z tym samym hasłem. Muzyka tędy nie idzie, tylko „co gra” i naciśnięcia przycisków.
 // Dla app.js drugie urządzenie wygląda jak telewizor: ten sam zestaw pól i funkcji co w tv.js i razem.js.
-import * as K from './crypto.js?v=1.9.4';
+import * as K from './crypto.js?v=1.9.5';
 
 const te = new TextEncoder(), td = new TextDecoder();
 const SERWER = 'wss://muzyka-lacznik.jarzynskimaciej.workers.dev/p/';
@@ -78,6 +78,10 @@ export function createZdalnie(app, serwer = SERWER) {
     const w = ws; say({ t: 'pa' }); zd.leave('cicho'); clearTimeout(retry); retry = 0; active = 0; wasPlaying = false;
     return out.then(() => { keys = null; if (ws === w) ws = null; if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; w.close(); } }).catch(() => {});
   };
+  // Opis pozostałych moich urządzeń (wersje, błędy, dziennik aplikacji, stan ekranu na telewizorze). Używany tylko przy szukaniu błędów.
+  let opisy = null;
+  zd.opisy = async (ms = 3000) => { opisy = []; connect(); for (let i = 0; i < 40 && !(ws && ws.readyState === 1); i++) await new Promise((r) => setTimeout(r, 100)); await say({ t: 'opis' }); await new Promise((r) => setTimeout(r, ms)); const w = opisy; opisy = null; return w; };
+  zd.zapytaj = () => { connect(); say({ t: 'hej' }); };      // „kto teraz gra?”
   zd.link = () => (ws ? ws.readyState : -1);
 
   // -------------------------------------------------------------- to urządzenie gra: mówi pozostałym co i w którym miejscu
@@ -107,6 +111,8 @@ export function createZdalnie(app, serwer = SERWER) {
     if (m.t === 'obcy' && m.do === app.dev) { app.onAlien(dev, true); if (zd.host && zd.host.i === m.i) zd.leave('cicho'); return; }
     if (app.hidden(dev)) return;
     if (m.p && app.person() && m.p !== app.person()) return;       // to samo hasło, ale urządzenie innej osoby
+    if (m.t === 'opis') { say({ t: 'opisy', do: m.i, o: app.opis() }); return; }
+    if ((m.t === 'opisy' || m.t === 'tvo') && m.do === me) { if (opisy) opisy.push({ n: m.n, o: m.o || m.d }); return; }
     if (m.t === 'hej') tell(true);
     else if (m.t === 'slucham' && m.do === me) { if (!active) active = Date.now(); tell(true); }
     else if (m.t === 'stan') state(m, dev);

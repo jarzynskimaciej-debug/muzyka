@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle stan) {
         super.onCreate(stan);
+        Most.pilnuj(this);
         if (stan != null && stan.getBoolean("otwarto")) { finish(); return; }
         TvService.wznow(this);
         przegladarka = znajdzPrzegladarke();

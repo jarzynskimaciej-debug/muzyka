@@ -27,7 +27,8 @@ const CC = { CAST_STATE_CHANGED: 'caststatechanged', SESSION_STATE_CHANGED: 'ses
 // open(co): otwiera w aplikacji wybór telewizora ('wybierz' albo 'ostatni'); link(tak): aplikacja właśnie łączy się ponownie
 // razem(o): wiadomości wspólnego słuchania (razem.js); known(wersja): aplikacja się odezwała
 // own(o): po drugiej stronie jest nasza aplikacja na telewizorze Samsung (tv/samsung), a nie odbiornik Google
-export function createMost({ open, link, razem, known, own }) {
+// info(tekst): krótkie zdanie z aplikacji; awaria(o): opis ostatniego błędu aplikacji na telefonie
+export function createMost({ open, link, razem, known, own, info, awaria }) {
   let port = null, no = 1, session = null, md = null, base = 0, baseAt = 0, pick = null, linking = false;
   const waiting = new Map(), vol = { level: 1, muted: false, fixed: false };
   const send = (o) => { try { port.postMessage(JSON.stringify(o)); } catch (e) { console.warn('most', e); } };
@@ -101,7 +102,7 @@ export function createMost({ open, link, razem, known, own }) {
     requestSession(last) {
       if (pick) pick.err('cancel');
       return new Promise((ok, err) => {
-        const p = (pick = { ok, err, t: setTimeout(() => { if (pick === p) { pick = null; err('cancel'); } }, 120000) });
+        const p = (pick = { ok, err, od: Date.now(), t: setTimeout(() => { if (pick === p) { pick = null; err('cancel'); } }, 120000) });
         open(last ? 'ostatni' : 'wybierz');
         setTimeout(() => { if (pick === p) send({ t: 'wybierz', co: last ? 'ostatni' : 'wybierz' }); }, 1800);   // gdyby Chrome nie otworzył aplikacji
       });
@@ -141,7 +142,9 @@ export function createMost({ open, link, razem, known, own }) {
     } else if (o.t === 'media') { if (session) setMedia(o.s); }
     else if (o.t === 'odp') { const f = waiting.get(o.id); if (f) f(o); }
     else if (o.t === 'koniec') stop();
-    else if (o.t === 'anulowano') picked('cancel');
+    else if (o.t === 'anulowano') picked(o.r ? 'tv:' + o.r : 'cancel');
+    else if (o.t === 'info') info && o.txt && info(o.txt);
+    else if (o.t === 'awaria') awaria && awaria(o);
     else if ((o.t === 'maBib' || o.t === 'instrukcja' || o.t === 'noc' || o.t === 'zapis') && own) own(o);
   }
   // Po powrocie do aplikacji pytamy o stan. Cisza = system zamknął aplikację w tle i trzeba połączyć się od nowa.
@@ -150,6 +153,11 @@ export function createMost({ open, link, razem, known, own }) {
     if (document.visibilityState !== 'visible' || !port || pick) return;
     const t = Date.now(); send({ t: 'stan' }); clearTimeout(probe);
     probe = setTimeout(() => { if (heard < t) stop(); }, 4000);
+  });
+  // Okno wyboru telewizora zniknęło, a aplikacja milczy: system ją w międzyczasie wyłączył i port jest martwy. Nie czekamy dwóch minut.
+  addEventListener('focus', () => {
+    const p = pick; if (!p || !port || Date.now() - p.od < 1500) return;
+    const t = Date.now(); send({ t: 'stan' }); setTimeout(() => { if (pick === p && heard < t) picked('gluche'); }, 2500);
   });
   const hello = () => send({ t: 'czesc', v: 1 });
   // Chrome po każdym wczytaniu strony daje nowy port.

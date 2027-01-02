@@ -1,11 +1,11 @@
-import * as K from './crypto.js?v=1.9.4';
-import { createTV, castable } from './tv.js?v=1.9.4';
-import { createLyrics } from './teksty.js?v=1.9.4';
-import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.4';
-import { createZdalnie } from './zdalnie.js?v=1.9.4';
-import { APKI, DOMYSLNY, KOLEJNOSC, kroki, kodQR, wyslij } from './pobierz.js?v=1.9.4';
+import * as K from './crypto.js?v=1.9.5';
+import { createTV, castable } from './tv.js?v=1.9.5';
+import { createLyrics } from './teksty.js?v=1.9.5';
+import { createRazem, NEED as RZ_APK } from './razem.js?v=1.9.5';
+import { createZdalnie } from './zdalnie.js?v=1.9.5';
+import { APKI, DOMYSLNY, KOLEJNOSC, kroki, kodQR, wyslij } from './pobierz.js?v=1.9.5';
 
-const VERSION = '1.9.4';
+const VERSION = '1.9.5';
 const REPO = { owner: 'jarzynskimaciej-debug', name: 'muzyka', branch: 'main' };
 const API = 'https://api.github.com';
 const BASE = new URL('./', location.href);
@@ -228,7 +228,10 @@ const root = document.getElementById('app');
 
 // ---------------------------------------------------------------- gdzie gra: to urządzenie albo telewizor
 const CAST = createTV({
-  razem: (o) => RZ.receive(o), known: (v) => { if (!PROG) { RZ.start(v); renderRazem(); } },
+  razem: (o) => RZ.receive(o), known: (v) => { if (!PROG) { RZ.start(v); renderRazem(); apkKnown(v); } },
+  awaria: (o) => apkAwaria(o),
+  // Aplikacja na telefonie zamilkła w czasie łączenia, a telewizor gra: przejmujemy go przez łącznik zamiast otwierać wszystko od nowa.
+  sam: async () => { const x = await ZD.szukaj(8000).catch(() => null); if (x && !TV.on && !RZ.on) { if (!audio.paused) audio.pause(); ZD.wejdz(x); } },
   S, headOf, toast, hold: IS_ANDROID, phoneApp: IN_APK, openPicker, library: tvLibrary, onInstall: tvInstall,
   lacznik: () => ZD.forTv(), film: (id) => S.films[id] || 0, words: () => S.settings.tvWords !== false,   // tekst piosenki na telewizorze
   kvGet: (k) => DB.get('kv', k),
@@ -301,6 +304,7 @@ const CAST = createTV({
     if (odlaczam) { odlaczam = false; setLost(null); if (curId) playAt(S.qi, { autoplay: false, at: time + (playing ? Math.max(0, (Date.now() - at) / 1000) : 0) }); return renderSync(); }
     const gone = !user && !idle && curId ? { name, qi: S.qi, time, at, playing } : null;
     setLost(gone);
+    if (gone) setTimeout(() => { if (!TV.on) ZD.zapytaj(); }, 800);      // telewizor może grać dalej, tylko połączenie padło: wtedy pokazujemy go przez łącznik
     if (user) toast('Odtwarzanie wróciło na to urządzenie.');
     if (curId) playAt(S.qi, { autoplay: user && playing, at: time });
   },
@@ -408,6 +412,7 @@ const ZD = createZdalnie({
   onState(s) { zdLast = s; showOther(s); zdFill(s, s.q.length - S.queue.length, 0); },
   onChange() { renderPlayState(); renderTV(); onTime(); },
   onTime: () => onTime(),
+  opis: () => (IN_APK ? apkOpis() : 'Muzyka ' + VERSION),
   onAlien(d) { S.settings.obce = [...new Set([...(S.settings.obce || []), d])]; saveSettings(); },
   run(m, c) { if (m.c === 'graj' && !m.v && isPlaying()) toast((c.name || 'Inne urządzenie') + ': muzyka zatrzymana'); runFor(m, c); },
 });
@@ -1829,6 +1834,9 @@ function viewHome() {
   return h('div', { class: 'view home', 'data-tint': curId || recent[0] || '', style: { '--tint': curId || recent[0] ? colorOf(curId || recent[0]) : '#2a2a2a' } },
     h('h1', { class: 'greet' }, greeting()),
     wgrBox('w-home'),
+    awariaBox(),
+    S.apkStary ? h('div', { class: 'wgr w-home nowy-prog' }, h('b', {}, 'Jest nowsza wersja aplikacji'), h('p', {}, 'Łączy się z telewizorem bez pytania o pozwolenie. Instaluje się na starą, hasło i piosenki zostają.'),
+      h('div', {}, h('a', { class: 'pill sm', href: 'Muzyka.apk' }, ic('dl', 18), 'Zaktualizuj aplikację'))) : null,
     S.progStary ? h('div', { class: 'wgr w-home nowy-prog' }, h('b', {}, 'Jest nowsza wersja programu'), h('p', {}, 'Włącza telewizor także z tego komputera i od teraz aktualizuje się sama.'),
       h('div', {}, h('a', { class: 'pill sm', href: 'Muzyka.exe', download: 'Muzyka.exe', onclick: () => setTimeout(() => sheet('Pobieram nową wersję', [h('ol', { class: 'win-steps' }, h('li', {}, 'Otwórz pobrany plik ', h('b', {}, 'Muzyka.exe'), ' (okienko pobierania u góry po prawej).'), h('li', {}, 'Gdy Windows ostrzeże o nieznanym programie, wybierz ', h('b', {}, 'Więcej informacji'), ' → ', h('b', {}, 'Uruchom mimo to'), '.'), h('li', {}, 'Kliknij ', h('b', {}, 'Zaktualizuj'), '. Muzyka po chwili sama uruchomi się od nowa, hasło i piosenki zostają.'))]), 300) }, ic('dl', 18), 'Zaktualizuj program'))) : null,
     h('div', { class: 'near', id: 'near' }),
@@ -2301,6 +2309,28 @@ function renderFull() {
 }
 
 // ---------------------------------------------------------------- telewizor
+// Aplikacja na Androidzie od 2.6: dostaje klucz łącznika, więc steruje telewizorem przez internet, a on nie pyta o pozwolenie.
+async function apkKnown(v) {
+  if (parseFloat(v) < 2.6) { S.apkStary = true; return void (S.priv && renderAll()); }
+  while (!S.priv) await sleep(1500);      // przed zalogowaniem nie ma jeszcze klucza
+  const z = await ZD.forTv().catch(() => null);
+  if (z) CAST.send({ t: 'klucz', ...z });
+  CAST.send({ t: 'awaria' });
+}
+// Opis ostatniego błędu aplikacji na telefonie. Pokazujemy go raz; zdalnie odczytuje go też „opis” w zdalnie.js.
+const WYJSCIE = { 2: 'zatrzymana przez system', 3: 'brak pamięci', 4: 'błąd', 5: 'błąd systemowy', 6: 'nie odpowiadała', 7: 'błąd startu', 9: 'za duże zużycie' };
+function apkAwaria(o) {
+  S.awaria = o;
+  const zle = (o.wyjscia || []).filter((x) => [4, 5, 6, 7, 9].includes(x.powod)), at = Math.max(o.czas || 0, ...zle.map((x) => x.czas));
+  if (at && at > (S.settings.awaria || 0) && Date.now() - at < 7 * 864e5) { S.awariaAt = at; if (location.hash === '' || /^#\/?$/.test(location.hash)) renderAll(); }
+}
+const apkOpis = () => { const o = S.awaria || {}, d = (t) => new Date(t).toLocaleString('pl-PL'); return ['Muzyka ' + VERSION + ', aplikacja ' + (CAST.appVersion() || 'brak'), o.opis ? d(o.czas) + ' ' + o.opis : '', ...(o.wyjscia || []).map((x) => d(x.czas) + ' ' + (WYJSCIE[x.powod] || 'powód ' + x.powod) + ' (' + x.waga + ') ' + (x.opis || '')), '--', o.dziennik || ''].filter(Boolean).join('\n'); };
+function awariaBox() {
+  if (!S.awariaAt) return null;
+  const koniec = () => { S.settings.awaria = S.awariaAt; saveSettings(); S.awariaAt = 0; CAST.send({ t: 'awaria', ok: true }); renderAll(); };
+  return h('div', { class: 'wgr w-home nowy-prog awaria' }, h('b', {}, 'Aplikacja ostatnio sama się wyłączyła'), h('p', {}, new Date(S.awariaAt).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '. Opis pomoże to naprawić: skopiuj go i wklej Claude\'owi.'),
+    h('div', {}, h('button', { class: 'pill sm', onclick: async () => { toast((await copyText(apkOpis())) ? 'Opis skopiowany.' : 'Nie udało się skopiować.'); koniec(); } }, 'Kopiuj opis'), h('button', { class: 'pill ghost sm', onclick: koniec }, 'Ukryj')));
+}
 const tvLabel = () => (ZD.on ? (ZD.linking ? 'Szukam: ' : 'Gra na: ') + (ZD.tv || '') : RZ.on ? (TV.linking ? 'Szukam: ' : 'Razem z: ') : TV.linking ? 'Łączę z: ' : 'Gra na: ') + (ZD.on && ZD.tv ? '' : TV.name);
 function renderTV() {
   const label = TV.on ? tvLabel() : lost ? 'Połącz ponownie z: ' + lost.name : 'Graj na telewizorze';
@@ -2969,6 +2999,7 @@ function confirmLogout() {
     'Wyloguj', () => logout());
 }
 async function logout(msg) {
+  CAST.send({ t: 'klucz' });       // aplikacja na telefonie zapomina klucz łącznika
   RZ.reset(); await ZD.reset();
   if (TV.on) TV.stop();
   setLost(null);

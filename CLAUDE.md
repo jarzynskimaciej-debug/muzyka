@@ -105,7 +105,7 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 ### „Synchronizuj” i „Odłącz”, telewizor w łączniku (1.9.3, ekran 2.6, 30.12.2026)
 - „Totalny brak synchronizacji teraz mam… Nie mam tego samego na telefonie, co gra na tv”. Sprawdzone na jego telewizorze: grał sam, nikt nie był z nim połączony, więc telefon nie miał skąd wiedzieć. Teraz telewizor sam jest w łączniku (`X` w aplikacja.js, własny AES-GCM, bo Chromium 69 bez `crypto.subtle`) i mówi, co gra; telefon i laptop widzą go i sterują nim przez internet. Klucz pokoju dostaje raz (`{t:'lacznik', r, k}`) od urządzenia połączonego z nim w domowym Wi-Fi i zapamiętuje.
 - „Odłącz” (`odlacz`, `S.settings.osobno`): „jeśli będę jechał autem i chciał posłuchać muzyki w telefonie, gdy żona będzie chciała w domu”. To urządzenie gra osobno, nikogo nie śledzi i jego nikt nie widzi, a telewizor gra dalej: przed `stop` idzie `{t:'zostaw'}` i ekran od 2.6 nie zatrzymuje wtedy muzyki. „Synchronizuj” (`synchronizuj`, `ZD.szukaj`) wraca. Przyciski: pasek nad odtwarzaczem w telefonie (`#sync`), na pasku laptopa i w pełnym ekranie (`.js-sync`).
-- **Od 1.9.4 stary ekran odnawia się sam:** gdy telefon lub laptop połączy się z telewizorem, który ma ekran starszy niż `EKRAN` w tv.js (2.6), wysyła mu bibliotekę z kluczem łącznika (`lib.z`), a potem `odswiez`. Przy następnej dużej zmianie ekranu podbić `EKRAN`.
+- **Od 1.9.4 stary ekran odnawia się sam:** gdy telefon lub laptop połączy się z telewizorem, który ma ekran starszy niż `EKRAN` w tv.js (od 1.9.5: 2.7), wysyła mu bibliotekę z kluczem łącznika (`lib.z`), a potem `odswiez`. Przy następnej dużej zmianie ekranu podbić `EKRAN`.
 - Nowy ekran telewizor wczytuje sam co pół godziny, gdy nic nie gra (od 2.6). Test: `tv/samsung/testy/t_sync.py`.
 
 ## Telewizor (tv.js + tv/worker.js)
@@ -131,7 +131,14 @@ Kilka plików naraz: ↓ → „Wideo” musi być klikane myszą (kliknięcie z
 - Zmiana Workera: poprawić `tv/worker.js` → dash.cloudflare.com → Workers & Pages → muzyka-tv → Edit code → wkleić cały plik → Deploy.
 - W app.js wszystko, co dotyczy odtwarzania, idzie przez `TV.on ? TV… : audio…` (`isPlaying`, `curTime`, `curDur`, `seekTo`) — nie używać gołego `audio.*` w nowych funkcjach.
 
-## Aplikacja na Androida (Muzyka.apk, wersja 2.5 z 29.12.2026)
+## Aplikacja na Androida (Muzyka.apk, wersja 2.6 z 02.01.2027)
+- **2.6 (02.01.2027: „Wyrzuciła mnie przy łączeniu z wyłączonym tv. Po co TV prosi o pozwolenie? Naucz go, że ma ufać i nie pytać”):**
+  - Telefon rozmawia z telewizorem przez łącznik (`Internet` w RzutSamsung.java, `Szyfr.java`; koperty `{t:'tv', do, k, nr, d}` → i `{t:'tvo', do, d, k}` ←, duże polecenia w kawałkach `cz/z/id/s`). Po domowej sieci idzie tylko budzenie i `POST …/applications/…`, a przy tym Samsung o nic nie pyta. Pytanie „Zezwolić?” wywołuje kanał `ws://telewizor:8001`; został jako droga zapasowa (telewizor bez klucza łącznika, stary ekran, brak internetu). Klucz strona podaje aplikacji (`{t:'klucz'}`, `apkKnown` w app.js), aplikacja pamięta go w `SharedPreferences lacznik`. Ekran telewizora od 2.7 (`X.polecenie`, `zdalni`).
+  - Telewizor zgaszony w trakcie: telefon czeka do 20 min, „graj” go budzi. Zamknięcie pilotem kończy po ok. 9 s.
+  - Przyczyna wyrzucenia nie jest znana (brak zapisu z telefonu). Usunięte oba miejsca, które mogły to zrobić: otwieranie odtwarzacza od nowa po połączeniu (`sukces()` z CLEAR_TASK) i błąd w wątku pobocznym (`Awaria.java` łapie i zapisuje). Strona pokazuje kartę „Aplikacja ostatnio sama się wyłączyła” z opisem (także powody zapisane przez Androida 11+, `wyjscia()`).
+  - Dotknięcie obok okna „Łączę…” tylko je chowa, telewizor włącza się dalej; przerywa „Anuluj”.
+  - Zdalny podgląd: w zalogowanym Chrome `await __mzk.ZD.opisy()` → wersje, błędy i dziennik z telefonu (gdy Muzyka jest na nim otwarta) oraz stan ekranu telewizora.
+  - Testy (w `/home/claude/work/samsungtest`, łącznik z `wrangler dev` na 8793): `t_lacznik.js` (sama aplikacja), `t_apk.py` (strona + aplikacja + telewizor).
 - 2.5: świeżo włączony telewizor mówi „nie ma aplikacji” (404) — wierzymy dopiero po 60 s.
 - 2.3: `RzutSamsung.java` — to samo dla Samsunga co na laptopie (szukanie SSDP, budzenie, uruchomienie FBC Muzyki, stałe połączenie). Zapamiętany Samsung (port 0) łączy się od razu po dotknięciu ikonki, „Inny telewizor” pokazuje listę.
 - Adres: https://muzyka.fbcontrol.pl/Muzyka.apk. Źródła: `android/`, budowanie: `android/zbuduj.sh` (narzędzia z apt, bez Gradle; biblioteka API 23, nowsze funkcje przez refleksję,

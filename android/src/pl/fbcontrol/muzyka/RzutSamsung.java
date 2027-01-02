@@ -25,12 +25,19 @@ import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Telewizor Samsung z własną aplikacją FBC Muzyka (tv/samsung). Jedno dotknięcie: budzi telewizor, uruchamia na nim Muzykę
- * (albo wyciąga ją na wierzch) i trzyma stałe połączenie kanałem http://telewizor:8001. To samo co TelewizorSamsung.cs na laptopie.
- * Gniazda są surowe, bo Android nie pozwala aplikacjom na zwykłe http. Bez klas Androida.
+ * (albo wyciąga ją na wierzch) i trzyma stałe połączenie. Gniazda są surowe, bo Android nie pozwala aplikacjom na zwykłe http. Bez klas Androida.
+ *
+ * Dwie drogi rozmowy. Zwykła to łącznik (internet, zaszyfrowane, ten sam co w zdalnie.js): telewizor o nic wtedy nie pyta, bo po domowej sieci
+ * idzie tylko budzenie i „uruchom aplikację”. Zapasowa to kanał telewizora ws://telewizor:8001, przy którym Samsung potrafi zapytać „Zezwolić?”;
+ * używamy jej, gdy telewizor nie ma jeszcze klucza łącznika albo nie ma internetu.
  */
 final class RzutSamsung extends Rzut {
     static final String APLIKACJA = "FBCmuzyka1.Muzyka", KANAL = "pl.fbcontrol.muzyka", PRZEDROSTEK = "samsung:";
     static int PORT = 8001, PORT_POBUDKI = 9;
+    static String SERWER = "wss://muzyka-lacznik.jarzynskimaciej.workers.dev/p/";
+    /** {pokój, klucz} łącznika od strony odtwarzacza (Most pamięta je między uruchomieniami); null = jeszcze ich nie znamy. */
+    static volatile String[] KLUCZ;
+    private static final double EKRAN = 2.7;           // od tej wersji ekran na telewizorze słucha poleceń przez łącznik
     private static final class Koniec extends Exception { Koniec(String p) { super(p); } }
 
     private final Sluchacz s;
@@ -40,9 +47,10 @@ final class RzutSamsung extends Rzut {
     private final Object sen = new Object();
     private final List<Object[]> zalegle = new ArrayList<Object[]>();
     private volatile String ip, tvId, koniec, bib = "", wersja = "";
-    private volatile boolean stop, przezNas, budzik, uruchamiaj, jestem, kiedys, dolaczony, noc;
-    private volatile Gniazdo g;
-    private volatile long slyszano, uruchomiono, start, znikl;
+    private volatile boolean stop, przezNas, budzik, uruchamiaj, jestem, kiedys, dolaczony, noc, przezKanal;
+    private volatile Kanal g;
+    private volatile long slyszano, uruchomiono, widac, start, znikl, wstal;
+    private int bezNetu;
 
     /** uruchom = false: tylko dołącz, jeśli Muzyka już działa na telewizorze. */
     RzutSamsung(String ip, String id, boolean uruchom, long max, Sluchacz s) {
@@ -81,7 +89,7 @@ final class RzutSamsung extends Rzut {
         try { return a < 0 || b < a ? null : new JSONObject(o[1].substring(a, b + 1)).optJSONObject("device"); } catch (JSONException e) { return null; }
     }
     static String id(JSONObject d) { return PRZEDROSTEK + d.optString("wifiMac").toLowerCase(); }
-    private int uruchom() { return Integer.parseInt(http("POST", ip, "/api/v2/applications/" + APLIKACJA, 8000)[0]); }
+    private int uruchom() { try { return Integer.parseInt(http("POST", ip, "/api/v2/applications/" + APLIKACJA, 8000)[0].trim()); } catch (NumberFormatException e) { return 0; } }
 
     // ------------------------------------------------------------------ budzenie
     private void pobudka() { pobudka(mac); for (String m : MACI) if (!m.equals(mac)) pobudka(m); }
@@ -106,7 +114,7 @@ final class RzutSamsung extends Rzut {
         long od = teraz(); int nr = 0;
         while (!stop && teraz() - od < 50000) {
             JSONObject d = opis(ip, 1500);
-            if (d != null && !"standby".equalsIgnoreCase(d.optString("PowerState"))) { if (nr > 0) spij(1200); return true; }
+            if (d != null && !"standby".equalsIgnoreCase(d.optString("PowerState"))) { if (nr > 0) { wstal = teraz(); spij(1200); } return true; }
             if (nr++ == 0) { s.info("Włączam telewizor…"); s.log("budzę " + mac); }
             pobudka();
             if (nr % 5 == 0) { String[] a = s.nowyAdres(); if (a != null) ip = a[0]; }
@@ -123,13 +131,25 @@ final class RzutSamsung extends Rzut {
         else { uruchamiaj = true; uruchomiono = 0; obudz(); }
     }
     @Override public void run() {
+        String powod;
+        try { powod = petla(); } catch (Throwable t) { powod = "nie połączył się przez błąd w aplikacji"; s.log("BŁĄD: " + t); Awaria.zapisz(Thread.currentThread(), t); }      // jeden błąd nie może zamknąć całej Muzyki
+        zamknij();
+        pisarz.shutdown();
+        s.koniec(przezNas, przezNas ? "zatrzymano" : powod);
+    }
+    private String petla() {
         long dobrze = teraz(); int proba = 0; String powod = null;
         while (!stop) {
+            boolean lacznik = KLUCZ != null && !przezKanal;
             try {
-                if (uruchamiaj && !wlacz()) { if (stop) break; if (!kiedys) { powod = "się nie włączył"; break; } uruchamiaj = false; s.info("Telewizor się nie włączył."); }
-                sluchaj();
-            } catch (Koniec k) { powod = k.getMessage(); break; }
-            catch (Exception e) { if (!stop) s.log("kanał: " + e.getMessage()); }
+                if (lacznik) sluchajLacznika();
+                else {
+                    if (uruchamiaj && !wlacz()) { if (stop) break; if (!kiedys) { powod = "się nie włączył"; break; } uruchamiaj = false; s.info("Telewizor się nie włączył."); }
+                    sluchaj();
+                }
+            } catch (Koniec k) { if (kiedys && "się nie włączył".equals(k.getMessage())) { uruchamiaj = false; s.info("Telewizor się nie włączył."); } else { powod = k.getMessage(); break; } }
+            catch (Exception e) { if (!stop) s.log((lacznik ? "łącznik: " : "kanał: ") + e.getMessage()); }
+            if (lacznik && !kiedys && bezNetu >= 2 && !przezKanal) { przezKanal = true; proba = 0; s.log("łącznik nie działa, łączę się po domowej sieci"); }
             zamknij();
             if (tvId != null) { dobrze = teraz(); proba = 0; tvId = null; }
             if (stop) break;
@@ -140,14 +160,12 @@ final class RzutSamsung extends Rzut {
             spij(Math.min(10000, 500L << Math.min(5, proba - 1)));
             if (!stop && proba % 4 == 0) { String[] a = s.nowyAdres(); if (a != null) ip = a[0]; }
         }
-        zamknij();
-        pisarz.shutdown();
-        s.koniec(przezNas, przezNas ? "zatrzymano" : powod);
+        return powod;
     }
-    private void zamknij() { Gniazdo x = g; g = null; if (x != null) x.zamknij(); }
+    private void zamknij() { Kanal x = g; g = null; if (x != null) x.zamknij(); }
 
     private void sluchaj() throws Exception {
-        final Gniazdo x = g = new Gniazdo(ip, PORT, "/api/v2/channels/" + KANAL + "?name=TXV6eWthIHcgdGVsZWZvbmll", 5000);     // „Muzyka w telefonie”
+        final Kanal x = g = new Domowy(new Gniazdo(ip, PORT, false, "/api/v2/channels/" + KANAL + "?name=TXV6eWthIHcgdGVsZWZvbmll", 5000));     // „Muzyka w telefonie”
         if (stop) throw new IOException("zatrzymano");
         start = slyszano = teraz(); znikl = 0; jestem = false; koniec = null;
         Thread zegar = new Thread(new Runnable() { @Override public void run() {
@@ -157,7 +175,8 @@ final class RzutSamsung extends Rzut {
                 if (stop || g != x) return;
                 long t = teraz();
                 if (!jestem) {
-                    if (!pytano && t - start > 2500) { pytano = true; s.info("Jeśli telewizor pyta o pozwolenie, wybierz na nim „Zezwól”."); }
+                    if (!pytano && t - start > (t - wstal < 40000 ? 15000 : 2500)) {      // tuż po włączeniu telewizor długo milczy, a o nic nie pyta
+                         pytano = true; s.info("Jeśli telewizor pyta o pozwolenie, wybierz na nim „Zezwól”. Potem nie będzie już pytał."); }
                     if (t - start > 40000) { x.zamknij(); return; }
                 } else if (tvId == null) {                 // kanał jest, ale Muzyka na telewizorze się nie odezwała
                     if (uruchamiaj) {
@@ -177,7 +196,7 @@ final class RzutSamsung extends Rzut {
         zegar.start();
         try {
             while (!stop) {
-                JSONObject m; try { m = new JSONObject(x.czytaj()); } catch (JSONException e) { continue; }
+                JSONObject m; try { m = new JSONObject(((Domowy) x).czytaj()); } catch (JSONException e) { continue; }
                 String z = m.optString("event"), od = m.optString("from");
                 if (z.equals("ms.channel.connect")) { jestem = true; start = teraz(); nadaj(json("czesc")); }
                 else if (z.equals("ms.channel.unauthorized")) throw new Koniec("nie pozwolił się połączyć. Dotknij jeszcze raz i wybierz na nim „Zezwól”");
@@ -188,16 +207,130 @@ final class RzutSamsung extends Rzut {
         } catch (IOException e) { if (koniec != null) throw new Koniec(koniec); throw e; }
         finally { zegar.interrupt(); }
     }
+    private static double ekran(String w) { try { return Double.parseDouble(w); } catch (NumberFormatException e) { return 1; } }
+
+    // ------------------------------------------------------------------ łącznik: rozmowa przez internet, telewizor o nic nie pyta
+    private void sluchajLacznika() throws Exception {
+        final Internet x; bezNetu++; g = x = new Internet(KLUCZ); bezNetu = 0;
+        if (stop) throw new IOException("zatrzymano");
+        start = slyszano = teraz(); znikl = widac = 0; koniec = null;
+        Thread zegar = new Thread(new Runnable() { @Override public void run() {
+            long czesc = 0, puls = teraz(), pytano = 0, rozruch = 0; boolean spi = false;
+            while (!stop && g == x) {
+                long t = teraz();
+                try {
+                    if (pytano > 0 && x.odzew >= pytano) pytano = 0;
+                    if (pytano > 0 && t - pytano > 8000) { x.zamknij(); return; }              // łącze zerwane: od nowa
+                    if (pytano == 0 && t - x.odzew > 25000) { pytano = t; x.sprawdz(); }
+                    if (tvId == null) {
+                        if (x.jest) { x.jest = false; czesc = 0; }                              // telewizor właśnie wszedł
+                        if (t - czesc > (spi && !uruchamiaj ? 15000 : t - start < 3000 ? 600 : 1500)) { czesc = t; nadaj(json("czesc")); }
+                        if (uruchamiaj) {
+                            if (rozruch == 0 && t - start > 1200) { rozruch = t; spi = false; rozruch(x); }
+                            boolean stary = x.stary > 0 && t - x.stary > 3000, gluchy = widac > 0 && t - widac > 20000 || uruchomiono > 0 && t - uruchomiono > 60000;      // stary ekran albo bez klucza: raz kanałem po domowej sieci
+                            if (stary || gluchy) { s.log("telewizor nie słucha łącznika" + (stary ? " (stary ekran)" : "")); przezKanal = true; x.zamknij(); return; }
+                            if (koniec != null || rozruch > 0 && t - rozruch > 150000) { if (koniec == null) koniec = "nie uruchomił Muzyki"; x.zamknij(); return; }
+                        } else if (spi) { if (t - znikl > max) { koniec = "zgubiony"; x.zamknij(); return; } }      // telewizor śpi: czekamy, a „graj” go obudzi
+                        else if (t - Math.max(start, znikl) > (znikl > 0 ? 9000 : 5000)) {
+                            JSONObject d = znikl > 0 ? opis(ip, 1500) : null;
+                            if (znikl > 0 && (d == null || "standby".equalsIgnoreCase(d.optString("PowerState")))) spi = true;
+                            else { koniec = "zamknięty na telewizorze"; x.zamknij(); return; }
+                        }
+                    } else {
+                        if (x.wyszedl > 0 && slyszano >= x.wyszedl) x.wyszedl = 0;
+                        if (t - slyszano > 50000 || x.wyszedl > 0 && t - x.wyszedl > 5000) { x.wyszedl = 0; tvId = null; znikl = t; czesc = rozruch = uruchomiono = widac = 0; s.log("Muzyka na telewizorze zniknęła"); if (dolaczony) { dolaczony = false; s.zerwano(); } }
+                        else if (t - puls > 20000) { puls = t; nadaj(json("puls")); }
+                    }
+                    Thread.sleep(200);
+                } catch (InterruptedException e) { return; }
+                catch (Exception e) { s.log("łącznik: " + e); x.zamknij(); return; }
+            }
+        } }, "lacznik-zegar");
+        zegar.start();
+        try {
+            while (!stop) { String[] m = x.odbierz(); odbierz(new JSONObject(m[1]), m[0]); }
+        } catch (IOException e) { if (koniec != null) throw new Koniec(koniec); throw e; }
+        finally { zegar.interrupt(); }
+    }
+    /** Włącza telewizor i Muzykę na nim; resztę mówi już łącznik. */
+    private void rozruch(final Internet x) {
+        new Thread(new Runnable() { @Override public void run() {
+            try {
+                if (!wlacz()) { if (g == x && tvId == null) { koniec = "się nie włączył"; x.zamknij(); } return; }
+                long od = teraz(); int cisza = 0;
+                while (!stop && g == x && tvId == null && uruchamiaj) {
+                    int k = uruchom(); s.log("uruchamiam Muzykę na telewizorze: " + k); cisza = k == 0 ? cisza + 1 : 0;
+                    if (k == 200) { if (uruchomiono == 0) { uruchomiono = teraz(); s.info("Uruchamiam Muzykę na telewizorze…"); } if (widac == 0 && http("GET", ip, "/api/v2/applications/" + APLIKACJA, 4000)[1].replace(" ", "").contains("\"visible\":true")) widac = teraz(); }
+                    else if (k == 404 && teraz() - od > 60000) { koniec = "nie ma jeszcze aplikacji Muzyka. Wgraj ją raz programem Muzyka na laptopie"; x.zamknij(); return; }
+                    else if (cisza >= 3) { cisza = 0; if (!wlacz()) { koniec = "się nie włączył"; x.zamknij(); return; } }
+                    for (int i = 0; i < (k == 200 ? 30 : 15) && !stop && g == x && tvId == null; i++) Thread.sleep(200);
+                }
+            } catch (InterruptedException e) { /* koniec */ }
+            catch (Exception e) { s.log("rozruch: " + e); }
+        } }, "rozruch").start();
+    }
+
+    private interface Kanal { void pisz(JSONObject d, String komu) throws Exception; void zamknij(); }
+    /** Kanał telewizora w domowej sieci. */
+    private static final class Domowy implements Kanal {
+        private final Gniazdo x; Domowy(Gniazdo x) { this.x = x; }
+        String czytaj() throws IOException { return x.czytaj(); }
+        @Override public void pisz(JSONObject d, String komu) throws Exception { x.pisz(new JSONObject().put("method", "ms.channel.emit").put("params", new JSONObject().put("event", "fbc.do").put("to", komu == null ? "broadcast" : komu).put("data", d)).toString()); }
+        @Override public void zamknij() { x.zamknij(); }
+    }
+    /** Łącznik (lacznik/worker.js). Te same wiadomości co w kanale telewizora, w kopercie {t:'tv'} / {t:'tvo'}. */
+    private final class Internet implements Kanal {
+        private static final int NAJWIECEJ = 40000;
+        private final Gniazdo x; private final Szyfr szyfr; private final String ja = "apk" + Szyfr.los(9) + "." + Szyfr.los(6);
+        private volatile String znak = "";             // bez niego telewizor nie przyjmie polecenia (chroni przed powtórzeniem starych wiadomości)
+        volatile long odzew = teraz(), wyszedl, stary; volatile boolean jest;
+        Internet(String[] k) throws IOException {
+            java.net.URI u = java.net.URI.create(SERWER + k[0]); boolean tls = "wss".equals(u.getScheme());
+            szyfr = new Szyfr(k[1]); x = new Gniazdo(u.getHost(), u.getPort() > 0 ? u.getPort() : tls ? 443 : 80, tls, u.getPath(), 10000);
+        }
+        /** {od kogo, treść} następnej wiadomości z telewizora. */
+        String[] odbierz() throws IOException, JSONException {
+            while (true) {
+                String t = x.czytaj(); odzew = teraz();
+                if (t.equals("!")) continue;
+                if (t.equals("-")) { if (tvId != null) { wyszedl = odzew; nadaj(json("puls")); } continue; }      // ktoś wyszedł: może telewizor
+                String j = szyfr.otworz(t); if (j == null) continue;
+                JSONObject m; try { m = new JSONObject(j); } catch (JSONException e) { continue; }
+                String typ = m.optString("t");
+                if (typ.equals("jestem")) jest = true;
+                else if (typ.equals("stan")) { JSONObject o = m.optJSONObject("s"); if (o != null && "tv".equals(o.optString("kind"))) { if (ekran(m.optString("w", "1")) >= EKRAN) jest = true; else if (stary == 0) stary = odzew; } }
+                else if (typ.equals("tvo")) {
+                    String kto = m.optString("do"); JSONObject d = m.optJSONObject("d");
+                    if (d == null || !kto.equals(ja) && !kto.equals("*")) continue;
+                    String od = m.optString("i"); if (tvId == null && !d.optString("t").equals("stan")) continue;
+                    if (tvId == null || tvId.equals(od)) znak = m.optString("k");
+                    return new String[]{ od, d.toString() };
+                }
+            }
+        }
+        void sprawdz() throws IOException { x.pisz("?"); }
+        private JSONObject koperta(String komu) throws JSONException { return new JSONObject().put("t", "tv").put("do", komu == null ? "tv" : komu).put("k", znak).put("nr", Szyfr.los(9)).put("i", ja).put("n", "Muzyka w telefonie"); }
+        @Override public void pisz(JSONObject d, String komu) throws Exception {
+            String t = d.toString();
+            if (t.length() <= NAJWIECEJ / 2) { x.pisz(szyfr.zamknij(koperta(komu).put("d", d).toString())); return; }
+            String id = Szyfr.los(6); int n = NAJWIECEJ / 2, ile = (t.length() + n - 1) / n;      // serwer przyjmuje najwyżej 64 kB naraz
+            for (int i = 0; i < ile; i++) x.pisz(szyfr.zamknij(koperta(komu).put("cz", i).put("z", ile).put("id", id).put("s", t.substring(i * n, Math.min(t.length(), i * n + n))).toString()));
+        }
+        @Override public void zamknij() { x.zamknij(); }
+    }
+
     private void odbierz(JSONObject d, String od) throws Koniec {
         String t = d.optString("t"); slyszano = teraz();
         if (t.equals("stan")) {
             boolean nowy = tvId == null, naWierzch = nowy && uruchamiaj && uruchomiono == 0;
+            boolean zLacznika = g instanceof Internet; if (zLacznika && tvId != null && !od.equals(tvId)) return;      // drugi telewizor w tym samym pokoju
             tvId = od; uruchamiaj = false; uruchomiono = 0; bib = d.optString("bib"); wersja = d.optString("tv", "1"); noc = d.optBoolean("noc");
             org.json.JSONArray mm = d.optJSONArray("mac"); for (int i = 0; mm != null && i < mm.length(); i++) MACI.add(mm.optString(i));
             s.glosnosc(d.optDouble("level", 1), d.optBoolean("muted"), d.optBoolean("fixed"));
             s.media(d.optJSONObject("media"));
             if (!dolaczony) { dolaczony = kiedys = true; s.dolaczono(); s.log("Muzyka na telewizorze " + wersja); }
-            if (naWierzch) przywolaj();                    // Muzyka działała w tle pod innym programem
+            if (!zLacznika) przezKanal = ekran(wersja) < EKRAN;      // ma już nowy ekran i klucz: następnym razem bez pytania
+            if (naWierzch && !zLacznika) przywolaj();      // Muzyka działała w tle pod innym programem
             List<Object[]> l; synchronized (zalegle) { l = new ArrayList<Object[]>(zalegle); zalegle.clear(); }
             for (Object[] x : l) if (teraz() - (Long) x[2] < 75000) media((JSONObject) x[0], (Integer) x[1]); else if ((Integer) x[1] >= 0) s.odpowiedz((Integer) x[1], false, "brak połączenia");
         }
@@ -215,8 +348,8 @@ final class RzutSamsung extends Rzut {
     private void wTle(Runnable r) { try { pisarz.execute(r); } catch (RejectedExecutionException e) { /* już koniec */ } }
     private void nadaj(final JSONObject d) {
         wTle(new Runnable() { @Override public void run() {
-            Gniazdo x = g; if (x == null) return;
-            try { x.pisz(new JSONObject().put("method", "ms.channel.emit").put("params", new JSONObject().put("event", "fbc.do").put("to", tvId == null ? "broadcast" : tvId).put("data", d)).toString()); }
+            Kanal x = g; if (x == null) return;
+            try { x.pisz(d, tvId); }
             catch (Exception e) { s.log("wysyłanie: " + e); x.zamknij(); }
         } });
     }
@@ -243,28 +376,34 @@ final class RzutSamsung extends Rzut {
     }
     @Override void porzuc() {
         stop = true; synchronized (sen) { sen.notifyAll(); }
-        new Thread(new Runnable() { @Override public void run() { Gniazdo x = g; if (x != null) x.zamknij(); } }).start();
+        new Thread(new Runnable() { @Override public void run() { Kanal x = g; if (x != null) x.zamknij(); } }).start();
     }
-    @Override void zerwij() { Gniazdo x = g; if (x != null) x.zamknij(); }
+    @Override void zerwij() { Kanal x = g; if (x != null) x.zamknij(); }
 
     /** Mały klient WebSocket (tylko tekst). */
     private static final class Gniazdo {
-        private final Socket t = new Socket(); private final InputStream in; private final OutputStream out; private final SecureRandom los = new SecureRandom();
-        Gniazdo(String ip, int port, String sciezka, int ms) throws IOException {
+        private final Socket t = new Socket(); private volatile Socket w = t; private final InputStream in; private final OutputStream out; private final SecureRandom los = new SecureRandom();
+        Gniazdo(String ip, int port, boolean tls, String sciezka, int ms) throws IOException {
             try {
                 t.setTcpNoDelay(true); t.connect(new InetSocketAddress(ip, port), ms); t.setSoTimeout(ms);
-                in = new java.io.BufferedInputStream(t.getInputStream()); out = t.getOutputStream();
+                if (tls) {
+                    javax.net.ssl.SSLSocket z = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault()).createSocket(t, ip, port, true);
+                    z.startHandshake();
+                    if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(ip, z.getSession())) throw new IOException("zły certyfikat serwera");
+                    w = z;
+                }
+                in = new java.io.BufferedInputStream(w.getInputStream()); out = w.getOutputStream();
                 StringBuilder k = new StringBuilder(); String litery = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";      // 16 losowych bajtów w base64
                 for (int i = 0; i < 21; i++) k.append(litery.charAt(los.nextInt(litery.length())));
                 k.append("A==");
                 out.write(("GET " + sciezka + " HTTP/1.1\r\nHost: " + ip + ":" + port + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + k + "\r\nSec-WebSocket-Version: 13\r\n\r\n").getBytes("UTF-8"));
                 StringBuilder o = new StringBuilder();
-                while (o.length() < 4 || !o.substring(o.length() - 4).equals("\r\n\r\n")) { int b = in.read(); if (b < 0 || o.length() > 16000) throw new IOException("telewizor zamknął połączenie"); o.append((char) b); }
-                if (!o.toString().startsWith("HTTP/1.1 101")) throw new IOException("telewizor odmówił: " + o.toString().split("\r")[0]);
+                while (o.length() < 4 || !o.substring(o.length() - 4).equals("\r\n\r\n")) { int b = in.read(); if (b < 0 || o.length() > 16000) throw new IOException("połączenie zamknięte"); o.append((char) b); }
+                if (!o.toString().startsWith("HTTP/1.1 101")) throw new IOException("odmowa: " + o.toString().split("\r")[0]);
                 t.setSoTimeout(0);
             } catch (IOException e) { zamknij(); throw e; }
         }
-        private byte[] wez(int n) throws IOException { byte[] b = new byte[n]; for (int i = 0; i < n; ) { int r = in.read(b, i, n - i); if (r <= 0) throw new IOException("telewizor zamknął połączenie"); i += r; } return b; }
+        private byte[] wez(int n) throws IOException { byte[] b = new byte[n]; for (int i = 0; i < n; ) { int r = in.read(b, i, n - i); if (r <= 0) throw new IOException("połączenie zamknięte"); i += r; } return b; }
         String czytaj() throws IOException {
             ByteArrayOutputStream c = new ByteArrayOutputStream();
             while (true) {
@@ -273,7 +412,7 @@ final class RzutSamsung extends Rzut {
                 if (n < 0 || n > 16 << 20) throw new IOException("za długa wiadomość");
                 byte[] m = maska ? wez(4) : null, d = wez((int) n);
                 if (maska) for (int i = 0; i < d.length; i++) d[i] ^= m[i & 3];
-                if (op == 8) throw new IOException("telewizor zamknął kanał");
+                if (op == 8) throw new IOException("kanał zamknięty");
                 if (op == 9) { ramka(10, d); continue; }
                 if (op == 10) continue;
                 c.write(d);
@@ -287,7 +426,7 @@ final class RzutSamsung extends Rzut {
             byte[] m = new byte[4], x = new byte[d.length]; los.nextBytes(m); b.write(m); for (int i = 0; i < x.length; i++) x[i] = (byte) (d[i] ^ m[i & 3]); b.write(x);
             out.write(b.toByteArray()); out.flush();
         }
-        void zamknij() { try { t.close(); } catch (IOException e) { /* nic */ } }
+        void zamknij() { try { t.close(); } catch (Exception e) { /* nic */ } if (w != t) try { w.close(); } catch (Exception e) { /* nic */ } }
     }
 
     // ------------------------------------------------------------------ szukanie (SSDP, potem własny opis telewizora)

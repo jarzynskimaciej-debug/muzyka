@@ -661,3 +661,4 @@ svg.qr { display: block; width: 124px; height: 124px; background: #fff; border-r
 .wgr.warn b { color: #ffcf6b; }
 .w-side .wgr-g { font-size: 13px; }
 body.r-home .w-side { display: none; }
+.awaria > div { display: flex; flex-wrap: wrap; gap: 10px; }

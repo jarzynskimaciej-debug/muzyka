@@ -66,6 +66,7 @@ public class TvService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        Most.pilnuj(this);
         ja = this;
         czuwaj = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Muzyka:telewizor");
         czuwaj.setReferenceCounted(false);
@@ -126,7 +127,7 @@ public class TvService extends Service {
                 Most.log("koniec: " + powod);
                 st = null;
                 if (!"zgubiony".equals(powod)) pamiec(TvService.this).edit().remove("sesja").apply();
-                WyborActivity.nieUdaloSie(powod);
+                if (!WyborActivity.nieUdaloSie(powod) && !przezNas) try { Most.wyslij(Most.json("anulowano").put("r", String.valueOf(powod))); } catch (Exception e) { /* nic */ }      // okno schowane: mówi to strona
                 zakoncz();
             } });
         }
